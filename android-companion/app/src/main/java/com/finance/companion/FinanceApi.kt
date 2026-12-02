@@ -1,0 +1,61 @@
+package com.finance.companion
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+object FinanceApi {
+    private const val PREFS = "finance_api_settings"
+    private const val COOKIE = "finance_cookie"
+    private const val DEVICE_TOKEN = "device_token"
+    fun baseUrl(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("base_url", "")?.trim()?.trimEnd('/') ?: ""
+    fun saveBaseUrl(context: Context, value: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("base_url", value.trim().trimEnd('/')).apply() }
+    fun isConfigured(context: Context) = baseUrl(context).startsWith("https://")
+    private fun request(context: Context, path: String, method: String = "GET", body: JSONObject? = null, bearer: String? = null): JSONObject {
+        val base = baseUrl(context)
+        require(base.startsWith("https://")) { "Set your secure Finance API URL first (https://)." }
+        val connection = URL(base + path).openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("Content-Type", "application/json")
+        SecureStore.get(context, COOKIE)?.let { connection.setRequestProperty("Cookie", it) }
+        if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer)
+        if (body != null) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        try {
+            connection.getHeaderField("Set-Cookie")?.substringBefore(";")?.let { SecureStore.put(context, COOKIE, it) }
+            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val result = if (text.isBlank()) JSONObject() else JSONObject(text)
+            if (connection.responseCode !in 200..299) throw IllegalStateException(result.optString("error", "Request failed (" + connection.responseCode + ")."))
+            return result
+        } finally { connection.disconnect() }
+    }
+    fun login(context: Context, email: String, password: String) = request(context, "/api/finance/auth/login", "POST", JSONObject().put("email", email).put("password", password))
+    fun registerDevice(context: Context, deviceName: String = android.os.Build.MODEL): JSONObject {
+        val result = request(context, "/api/finance/devices/register", "POST", JSONObject().put("deviceName", deviceName))
+        SecureStore.put(context, DEVICE_TOKEN, result.getString("deviceToken"))
+        return result
+    }
+    fun bootstrap(context: Context) = request(context, "/api/finance/bootstrap")
+    fun syncSms(context: Context, events: List<ParsedSmsTransaction>): JSONObject {
+        val token = SecureStore.get(context, DEVICE_TOKEN) ?: throw IllegalStateException("This phone is not paired yet. Sign in and pair this device.")
+        val array = JSONArray()
+        events.forEach { e -> array.put(JSONObject().put("amountPaise", e.amountPaise).put("direction", e.direction)
+            .put("accountLast4", e.accountLast4 ?: JSONObject.NULL).put("senderHint", e.senderHint)
+            .put("merchant", e.merchant ?: "").put("occurredAtMillis", e.occurredAtMillis)) }
+        return request(context, "/api/finance/sms/ingest", "POST", JSONObject().put("events", array), token)
+    }
+    fun logout(context: Context) {
+        try { request(context, "/api/finance/auth/logout", "POST", JSONObject()) } catch (_: Exception) {}
+        SecureStore.remove(context, COOKIE)
+        SecureStore.remove(context, DEVICE_TOKEN)
+    }
+    fun hasDeviceToken(context: Context) = SecureStore.get(context, DEVICE_TOKEN) != null
+}
