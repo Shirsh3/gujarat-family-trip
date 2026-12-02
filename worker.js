@@ -309,14 +309,16 @@ async function handleFinanceApi(request, env, url) {
  }
 
  if(url.pathname==="/api/finance/bootstrap"&&request.method==="GET"){
-  const [accounts,categories,transactions]=await Promise.all([
+  const [accounts,categories,transactions,smsEvents,devices]=await Promise.all([
    db.prepare("SELECT id,institution,name,account_type,opening_balance_paise,currency FROM finance_accounts WHERE owner_user_id=? AND active=1 ORDER BY id").bind(owner).all(),
    db.prepare("SELECT id,name,category_kind,parent_id,color FROM finance_categories WHERE owner_user_id=? AND active=1 ORDER BY category_kind,name").bind(owner).all(),
-   db.prepare("SELECT t.id,t.account_id,t.category_id,t.transaction_type,t.amount_paise,t.transaction_date,t.merchant,t.narration,t.notes,a.name AS account_name,c.name AS category_name FROM finance_transactions t JOIN finance_accounts a ON a.id=t.account_id AND a.owner_user_id=t.owner_user_id LEFT JOIN finance_categories c ON c.id=t.category_id AND c.owner_user_id=t.owner_user_id WHERE t.owner_user_id=? ORDER BY t.transaction_date DESC,t.id DESC LIMIT 500").bind(owner).all()
+   db.prepare("SELECT t.id,t.account_id,t.category_id,t.transaction_type,t.amount_paise,t.transaction_date,t.merchant,t.narration,t.notes,a.name AS account_name,c.name AS category_name FROM finance_transactions t JOIN finance_accounts a ON a.id=t.account_id AND a.owner_user_id=t.owner_user_id LEFT JOIN finance_categories c ON c.id=t.category_id AND c.owner_user_id=t.owner_user_id WHERE t.owner_user_id=? ORDER BY t.transaction_date DESC,t.id DESC LIMIT 500").bind(owner).all(),
+   db.prepare("SELECT id,amount_paise,direction,account_last4,sender_hint,merchant,transaction_date,occurred_at,status,review_reason FROM finance_sms_events WHERE owner_user_id=? AND status IN ('needs_review','duplicate') ORDER BY occurred_at DESC LIMIT 200").bind(owner).all(),
+   db.prepare("SELECT id,device_name,last_seen_at,revoked_at FROM finance_devices WHERE owner_user_id=? ORDER BY created_at DESC").bind(owner).all()
   ]);
   const rows=transactions.results||[],month=new Date().toISOString().slice(0,7),m=rows.filter(x=>String(x.transaction_date).slice(0,7)===month);
   const sum=types=>m.filter(x=>types.includes(x.transaction_type)).reduce((n,x)=>n+Number(x.amount_paise||0),0);
-  return json({ok:true,accounts:accounts.results||[],categories:categories.results||[],transactions:rows,summary:{month,incomePaise:sum(["income"]),expensesPaise:sum(["expense","card_purchase"]),investmentsPaise:sum(["investment"]),transactionCount:m.length}});
+  return json({ok:true,accounts:accounts.results||[],categories:categories.results||[],transactions:rows,smsEvents:smsEvents.results||[],devices:devices.results||[],summary:{month,incomePaise:sum(["income"]),expensesPaise:sum(["expense","card_purchase"]),investmentsPaise:sum(["investment"]),transactionCount:m.length}});
  }
  if(url.pathname==="/api/finance/accounts"&&request.method==="POST"){
   let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
@@ -345,6 +347,47 @@ async function handleFinanceApi(request, env, url) {
   const r=await db.prepare("INSERT INTO finance_transactions(owner_username,owner_user_id,account_id,category_id,transaction_type,amount_paise,transaction_date,merchant,narration,notes,dedupe_key,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(ownerUsername,owner,accountId,categoryId,type,amount,date,String(b.merchant||"").trim().slice(0,120),String(b.narration||"").trim().slice(0,240),String(b.notes||"").trim().slice(0,500),key,b.source==="sms"?"sms":"manual").run();
   return json({ok:true,id:r.meta?.last_row_id},201);
  }
+
+ const smsParts=url.pathname.split("/");
+ if(smsParts[1]==="api"&&smsParts[2]==="finance"&&smsParts[3]==="sms"&&smsParts[4]==="events"&&smsParts[6]==="review"&&request.method==="POST"){
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  const eventId=Number(smsParts[5]),status=String(b.status||"");
+  const event=await db.prepare("SELECT id,amount_paise,direction,merchant,transaction_date FROM finance_sms_events WHERE id=? AND owner_user_id=?").bind(eventId,owner).first();
+  if(!event)return json({error:"SMS event not found."},404);
+  if(status==="ignored"){
+   await db.prepare("UPDATE finance_sms_events SET status='ignored',review_reason='Ignored by user' WHERE id=? AND owner_user_id=?").bind(eventId,owner).run();
+   return json({ok:true,status:"ignored"});
+  }
+  if(status==="needs_review"){
+   await db.prepare("UPDATE finance_sms_events SET status='needs_review',canonical_transaction_id=NULL,review_reason='Restored for review' WHERE id=? AND owner_user_id=?").bind(eventId,owner).run();
+   return json({ok:true,status:"needs_review"});
+  }
+  if(status==="duplicate"){
+   const canonical=Number(b.canonicalTransactionId);
+   if(!Number.isSafeInteger(canonical)||!await db.prepare("SELECT id FROM finance_transactions WHERE id=? AND owner_user_id=?").bind(canonical,owner).first())return json({error:"Choose a transaction from your own ledger."},400);
+   await db.prepare("UPDATE finance_sms_events SET status='duplicate',canonical_transaction_id=?,review_reason='Marked duplicate by user' WHERE id=? AND owner_user_id=?").bind(canonical,eventId,owner).run();
+   return json({ok:true,status:"duplicate"});
+  }
+  if(status==="confirmed"){
+   const accountId=Number(b.accountId),categoryId=b.categoryId==null?null:Number(b.categoryId);
+   const type=String(b.transactionType||(event.direction==="debit"?"expense":"income"));
+   const allowed=["expense","income","investment","transfer_in","transfer_out","refund","card_payment","card_purchase","card_refund","card_reload_in","card_reload_out"];
+   if(!Number.isSafeInteger(accountId)||!allowed.includes(type))return json({error:"Choose a valid account and transaction type."},400);
+   if(!await db.prepare("SELECT id FROM finance_accounts WHERE id=? AND owner_user_id=? AND active=1").bind(accountId,owner).first())return json({error:"Account not found."},404);
+   if(categoryId!==null&&(!Number.isSafeInteger(categoryId)||!await db.prepare("SELECT id FROM finance_categories WHERE id=? AND owner_user_id=? AND active=1").bind(categoryId,owner).first()))return json({error:"Category not found."},400);
+   const key="sms-event:"+eventId;
+   let existing=await db.prepare("SELECT id FROM finance_transactions WHERE owner_user_id=? AND dedupe_key=?").bind(owner,key).first();
+   let transactionId=existing?.id;
+   if(!transactionId){
+    const inserted=await db.prepare("INSERT INTO finance_transactions(owner_username,owner_user_id,account_id,category_id,transaction_type,amount_paise,transaction_date,merchant,narration,dedupe_key,source) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(ownerUsername,owner,accountId,categoryId,type,event.amount_paise,event.transaction_date,event.merchant||"","Imported from on-device SMS alert",key,"sms").run();
+    transactionId=inserted.meta?.last_row_id;
+   }
+   await db.prepare("UPDATE finance_sms_events SET status='confirmed',canonical_transaction_id=?,review_reason='Confirmed by user' WHERE id=? AND owner_user_id=?").bind(transactionId,eventId,owner).run();
+   return json({ok:true,status:"confirmed",transactionId});
+  }
+  return json({error:"Unsupported review action."},400);
+ }
+
  const match=url.pathname.match(/^\/api\/finance\/transactions\/(\d+)$/);
  if(match&&request.method==="DELETE"){const r=await db.prepare("DELETE FROM finance_transactions WHERE id=? AND owner_user_id=?").bind(Number(match[1]),owner).run();return json({ok:true,deleted:Number(r.meta?.changes||0)===1})}
  return json({error:"Finance endpoint not found."},404);
