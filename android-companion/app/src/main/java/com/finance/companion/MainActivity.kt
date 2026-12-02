@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var ledgerView: LinearLayout
     private lateinit var status: TextView
     private lateinit var baseUrl: EditText
+    private lateinit var displayName: EditText
     private lateinit var email: EditText
     private lateinit var password: EditText
     private val permissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
@@ -62,6 +63,7 @@ class MainActivity : Activity() {
 
         page.addView(sectionTitle("Connect your Finance account"))
         baseUrl = field("Finance API base URL (https://…)", FinanceApi.baseUrl(this))
+        displayName = field("Your name", "")
         email = field("Email address", "")
         email.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         password = field("Password", "")
@@ -77,6 +79,20 @@ class MainActivity : Activity() {
                 FinanceApi.registerDevice(this)
                 scheduleSync()
                 "Phone paired. SMS candidates can now sync securely."
+            }
+        })
+        page.addView(actionButton("Create account and pair this phone") {
+            FinanceApi.saveBaseUrl(this, baseUrl.text.toString())
+            val name = displayName.text.toString().trim()
+            val address = email.text.toString().trim()
+            val secret = password.text.toString()
+            if (name.isBlank() || address.isBlank() || secret.isBlank()) {
+                showStatus("Enter your name, email and password.")
+            } else runAsync("Creating Finance account and pairing this phone…") {
+                FinanceApi.register(this, address, name, secret)
+                FinanceApi.registerDevice(this)
+                scheduleSync()
+                "Account created. This phone is paired."
             }
         })
         page.addView(actionButton("Refresh account overview") {
