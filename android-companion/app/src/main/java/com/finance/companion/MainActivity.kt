@@ -2,6 +2,7 @@ package com.finance.companion
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.os.Bundle
@@ -24,6 +25,7 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private lateinit var content: LinearLayout
+    private lateinit var serverReview: LinearLayout
     private lateinit var status: TextView
     private lateinit var baseUrl: EditText
     private lateinit var email: EditText
@@ -80,6 +82,7 @@ class MainActivity : Activity() {
                 val data = FinanceApi.bootstrap(this)
                 val accounts = data.optJSONArray("accounts")?.length() ?: 0
                 val transactions = data.optJSONArray("transactions")?.length() ?: 0
+                runOnUiThread { renderServerEvents(data) }
                 "Connected. $accounts accounts · $transactions transactions."
             }
         })
@@ -117,6 +120,9 @@ class MainActivity : Activity() {
         page.addView(sectionTitle("Detected transaction alerts"))
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(content)
+        page.addView(sectionTitle("Finance review inbox"))
+        serverReview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(serverReview)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         showEvents()
@@ -190,6 +196,95 @@ class MainActivity : Activity() {
             }
         }
         showEvents()
+    }
+
+
+    private fun renderServerEvents(data: org.json.JSONObject) {
+        if (!::serverReview.isInitialized) return
+        serverReview.removeAllViews()
+        val events = data.optJSONArray("smsEvents")
+        val accounts = data.optJSONArray("accounts")
+        val transactions = data.optJSONArray("transactions")
+        if (events == null || events.length() == 0) {
+            serverReview.addView(TextView(this).apply { text = "No pending SMS candidates."; textSize = 14f })
+            return
+        }
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            val id = event.optLong("id")
+            val amount = "₹" + "%.2f".format(event.optLong("amount_paise") / 100.0)
+            val detail = event.optString("direction").uppercase() + "  " + amount + " · " +
+                event.optString("merchant", "Unknown merchant") + " · " + event.optString("transaction_date")
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 12, 0, 12) }
+            card.addView(TextView(this).apply { text = detail; textSize = 15f })
+            card.addView(TextView(this).apply {
+                val suffix = event.optString("account_last4")
+                text = event.optString("sender_hint", "UNKNOWN") + " · " +
+                    (if (suffix == "null" || suffix.isBlank()) "account unknown" else "••" + suffix) + " · Needs review"
+                textSize = 12f
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            if (event.optString("status") == "duplicate") {
+                actions.addView(actionButton("Undo duplicate") {
+                    runAsync("Restoring candidate…") {
+                        FinanceApi.reviewSms(this, id, "needs_review")
+                        val fresh = FinanceApi.bootstrap(this)
+                        runOnUiThread { renderServerEvents(fresh) }
+                        "Candidate restored for review."
+                    }
+                })
+            } else {
+                actions.addView(actionButton("Confirm") {
+                    if (accounts == null || accounts.length() == 0) {
+                        showStatus("Add an account in Finance Manager before confirming SMS alerts.")
+                    } else {
+                        val labels = (0 until accounts.length()).mapNotNull { index ->
+                            accounts.optJSONObject(index)?.let { it.optString("institution") + " · " + it.optString("name") }
+                        }.toTypedArray()
+                        AlertDialog.Builder(this).setTitle("Choose the account").setItems(labels) { _, which ->
+                            val accountId = accounts.optJSONObject(which)?.optLong("id") ?: return@setItems
+                            runAsync("Confirming transaction…") {
+                                FinanceApi.reviewSms(this, id, "confirmed", accountId)
+                                val fresh = FinanceApi.bootstrap(this)
+                                runOnUiThread { renderServerEvents(fresh) }
+                                "SMS candidate added to your ledger."
+                            }
+                        }.setNegativeButton("Cancel", null).show()
+                    }
+                })
+                actions.addView(actionButton("Duplicate") {
+                    if (transactions == null || transactions.length() == 0) {
+                        showStatus("There are no ledger transactions to match against.")
+                    } else {
+                        val labels = (0 until transactions.length()).mapNotNull { index ->
+                            transactions.optJSONObject(index)?.let { row ->
+                                "#" + row.optLong("id") + " · ₹" + "%.2f".format(row.optLong("amount_paise") / 100.0) + " · " + row.optString("transaction_date")
+                            }
+                        }.toTypedArray()
+                        AlertDialog.Builder(this).setTitle("Select the original transaction").setItems(labels) { _, which ->
+                            val transactionId = transactions.optJSONObject(which)?.optLong("id") ?: return@setItems
+                            runAsync("Marking duplicate…") {
+                                FinanceApi.reviewSms(this, id, "duplicate", transactionId = transactionId)
+                                val fresh = FinanceApi.bootstrap(this)
+                                runOnUiThread { renderServerEvents(fresh) }
+                                "Duplicate linked. You can undo this decision."
+                            }
+                        }.setNegativeButton("Cancel", null).show()
+                    }
+                })
+                actions.addView(actionButton("Ignore") {
+                    runAsync("Ignoring candidate…") {
+                        FinanceApi.reviewSms(this, id, "ignored")
+                        val fresh = FinanceApi.bootstrap(this)
+                        runOnUiThread { renderServerEvents(fresh) }
+                        "Candidate ignored."
+                    }
+                })
+            }
+            card.addView(actions)
+            serverReview.addView(card)
+            serverReview.addView(TextView(this).apply { text = "────────────────────────"; gravity = Gravity.CENTER })
+        }
     }
 
     private fun showEvents() {
