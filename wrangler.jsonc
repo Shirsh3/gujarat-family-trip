@@ -14,6 +14,12 @@
       "database_name": "gujarat-trip-reviews",
       "database_id": "6903edf4-e024-4bdd-b480-132362972180",
       "migrations_dir": "./migrations"
+    },
+    {
+      "binding": "FINANCE_DB",
+      "database_name": "personal-finance",
+      "database_id": "fd2cff72-33a4-464e-ba15-0bb971cd2f68",
+      "migrations_dir": "./finance-migrations"
     }
   ],
   "secrets_store_secrets": [
