@@ -254,12 +254,60 @@ async function handleFinanceAuth(request,env,url){
  return json({error:"Finance auth endpoint not found."},404);
 }
 
+
+async function handleFinanceDeviceIngest(request,env,url) {
+ if(url.pathname!=="/api/finance/sms/ingest"||request.method!=="POST")return null;
+ if(!env.FINANCE_DB)return json({error:"Finance database is not configured."},503);
+ const header=request.headers.get("Authorization")||"",token=header.startsWith("Bearer ")?header.slice(7):"";
+ if(token.length<32||token.length>256)return json({error:"Device authentication required."},401);
+ const hash=hex(await crypto.subtle.digest("SHA-256",encoder.encode(token)));
+ const db=env.FINANCE_DB,device=await db.prepare("SELECT id,owner_user_id FROM finance_devices WHERE token_hash=? AND revoked_at IS NULL").bind(hash).first();
+ if(!device)return json({error:"Device is not paired or has been revoked."},401);
+ let body;try{body=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+ if(!Array.isArray(body.events)||body.events.length>50)return json({error:"Send up to 50 events."},400);
+ let accepted=0,duplicates=0;
+ for(const e of body.events){
+  const amount=Number(e?.amountPaise),direction=String(e?.direction||""),occurred=Number(e?.occurredAtMillis);
+  const last4=typeof e?.accountLast4==="string"&&/^\d{4}$/.test(e.accountLast4)?e.accountLast4:null;
+  const merchant=typeof e?.merchant==="string"?e.merchant.trim().replace(/[\u0000-\u001f]/g,"").slice(0,100):"";
+  const sender=typeof e?.senderHint==="string"?e.senderHint.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,16):"";
+  if(!Number.isSafeInteger(amount)||amount<=0||amount>1000000000000||!["debit","credit"].includes(direction)||!Number.isSafeInteger(occurred)||occurred<946684800000||occurred>Date.now()+86400000)continue;
+  const key=[device.id,amount,direction,last4||"",merchant.toLowerCase(),occurred].join("|");
+  const fingerprint=hex(await crypto.subtle.digest("SHA-256",encoder.encode(key)));
+  const date=new Date(occurred).toISOString().slice(0,10);
+  const result=await db.prepare("INSERT OR IGNORE INTO finance_sms_events(owner_user_id,device_id,source_fingerprint,amount_paise,direction,account_last4,sender_hint,merchant,occurred_at,transaction_date,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(device.owner_user_id,device.id,fingerprint,amount,direction,last4,sender,merchant,new Date(occurred).toISOString(),date,"needs_review").run();
+  if(Number(result.meta?.changes||0)===1)accepted++;else duplicates++;
+ }
+ await db.prepare("UPDATE finance_devices SET last_seen_at=datetime('now') WHERE id=?").bind(device.id).run();
+ return json({ok:true,accepted,duplicates});
+}
+
 async function handleFinanceApi(request, env, url) {
+ const deviceResult=await handleFinanceDeviceIngest(request,env,url);if(deviceResult)return deviceResult;
  const user=await currentFinanceUser(request,env);
  if(!user)return json({error:"Please sign in to access Finance Manager."},401);
  if(!env.FINANCE_DB)return json({error:"Finance database is not configured. Follow FINANCE_SETUP.md to connect the shared Finance D1 database."},503);
  const origin=request.headers.get("Origin");if(origin&&new URL(origin).host!==url.host)return json({error:"Cross-origin requests are not allowed."},403);
  const db=env.FINANCE_DB,owner=await financeUserId(env.FINANCE_DB,user.user_id,user.username),ownerUsername=user.username;
+
+ if(url.pathname==="/api/finance/devices/register"&&request.method==="POST"){
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  const name=typeof b.deviceName==="string"?b.deviceName.trim().slice(0,80):"Android device";
+  const token=toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash=hex(await crypto.subtle.digest("SHA-256",encoder.encode(token))),id=crypto.randomUUID();
+  await db.prepare("INSERT INTO finance_devices(id,owner_user_id,device_name,token_hash) VALUES(?,?,?,?)").bind(id,owner,name||"Android device",tokenHash).run();
+  return json({ok:true,deviceId:id,deviceToken:token},201);
+ }
+ if(url.pathname==="/api/finance/devices"&&request.method==="GET"){
+  const rows=await db.prepare("SELECT id,device_name,created_at,last_seen_at,revoked_at FROM finance_devices WHERE owner_user_id=? ORDER BY created_at DESC").bind(owner).all();
+  return json({ok:true,devices:rows.results||[]});
+ }
+ if(url.pathname.startsWith("/api/finance/devices/")&&url.pathname.endsWith("/revoke")&&request.method==="POST"){
+  const id=url.pathname.split("/")[4];
+  const result=await db.prepare("UPDATE finance_devices SET revoked_at=datetime('now'),token_hash='revoked:'||id WHERE id=? AND owner_user_id=? AND revoked_at IS NULL").bind(id,owner).run();
+  return json({ok:true,revoked:Number(result.meta?.changes||0)===1});
+ }
+
  if(url.pathname==="/api/finance/bootstrap"&&request.method==="GET"){
   const [accounts,categories,transactions]=await Promise.all([
    db.prepare("SELECT id,institution,name,account_type,opening_balance_paise,currency FROM finance_accounts WHERE owner_user_id=? AND active=1 ORDER BY id").bind(owner).all(),
