@@ -38,6 +38,7 @@ object FinanceApi {
             return result
         } finally { connection.disconnect() }
     }
+    fun register(context: Context, email: String, displayName: String, password: String) = request(context, "/api/finance/auth/register", "POST", JSONObject().put("email", email).put("displayName", displayName).put("password", password))
     fun login(context: Context, email: String, password: String) = request(context, "/api/finance/auth/login", "POST", JSONObject().put("email", email).put("password", password))
     fun registerDevice(context: Context, deviceName: String = android.os.Build.MODEL): JSONObject {
         val result = request(context, "/api/finance/devices/register", "POST", JSONObject().put("deviceName", deviceName))
