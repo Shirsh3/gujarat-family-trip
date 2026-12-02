@@ -68,7 +68,9 @@ async function currentUser(request,env){
  if(!env.SESSION_SECRET)return null;
  const payload=await verifySession(cookieValue(request,"trip_session"),env.SESSION_SECRET);
  if(!payload)return null;
- const user=await env.DB.prepare("SELECT username,display_name,role,active FROM trip_users WHERE username=?").bind(payload.sub).first();
+ let user=await env.DB.prepare("SELECT username,user_id,display_name,role,active FROM trip_users WHERE username=?").bind(payload.sub).first();
+ if(!user||user.active!==1)return null;
+ if(!user.user_id){const candidate=crypto.randomUUID();await env.DB.prepare("UPDATE trip_users SET user_id=? WHERE username=? AND user_id IS NULL").bind(candidate,user.username).run();user=await env.DB.prepare("SELECT username,user_id,display_name,role,active FROM trip_users WHERE username=?").bind(user.username).first();}
  return user&&user.active===1?user:null;
 }
 
@@ -164,16 +166,20 @@ function hotelResearchPrompt(query,thinkHarder){
 }
 
 
-async function financeUserId(db, username) {
- const candidate = crypto.randomUUID();
- await db.prepare("INSERT OR IGNORE INTO finance_users(user_id,auth_username) VALUES(?,?)").bind(candidate,username).run();
- const identity = await db.prepare("SELECT user_id FROM finance_users WHERE auth_username=?").bind(username).first();
- if (!identity || !identity.user_id) throw new Error("Could not resolve Finance user identity.");
- const id = identity.user_id;
- for (const table of ["finance_accounts","finance_categories","finance_transactions","finance_ai_plans","finance_ai_usage"]) {
-  await db.prepare("UPDATE " + table + " SET owner_user_id=? WHERE owner_username=? AND owner_user_id IS NULL").bind(id,username).run();
+async function financeUserId(db, userId, username) {
+ if (!userId) throw new Error("Authenticated user identity is missing.");
+ await db.prepare("INSERT OR IGNORE INTO finance_users(user_id,auth_username) VALUES(?,?)").bind(userId,username).run();
+ const identity = await db.prepare("SELECT auth_username,legacy_backfilled_at FROM finance_users WHERE user_id=?").bind(userId).first();
+ if (!identity) throw new Error("Could not resolve Finance user identity.");
+ if (!identity.legacy_backfilled_at) {
+  for (const table of ["finance_accounts","finance_categories","finance_transactions","finance_ai_plans","finance_ai_usage"]) {
+   await db.prepare("UPDATE " + table + " SET owner_user_id=? WHERE owner_username=? AND owner_user_id IS NULL").bind(userId,identity.auth_username).run();
+  }
+  await db.prepare("UPDATE finance_users SET auth_username=?,legacy_backfilled_at=datetime('now') WHERE user_id=?").bind(username,userId).run();
+ } else if (identity.auth_username !== username) {
+  await db.prepare("UPDATE finance_users SET auth_username=? WHERE user_id=?").bind(username,userId).run();
  }
- return id;
+ return userId;
 }
 
 async function handleFinanceApi(request, env, url) {
@@ -181,7 +187,7 @@ async function handleFinanceApi(request, env, url) {
  if(!user)return json({error:"Please sign in to access Finance Manager."},401);
  if(!env.FINANCE_DB)return json({error:"Finance database is not configured. Follow FINANCE_SETUP.md to connect the shared Finance D1 database."},503);
  const origin=request.headers.get("Origin");if(origin&&new URL(origin).host!==url.host)return json({error:"Cross-origin requests are not allowed."},403);
- const db=env.FINANCE_DB,owner=await financeUserId(env.FINANCE_DB,user.username),ownerUsername=user.username;
+ const db=env.FINANCE_DB,owner=await financeUserId(env.FINANCE_DB,user.user_id,user.username),ownerUsername=user.username;
  if(url.pathname==="/api/finance/bootstrap"&&request.method==="GET"){
   const [accounts,categories,transactions]=await Promise.all([
    db.prepare("SELECT id,institution,name,account_type,opening_balance_paise,currency FROM finance_accounts WHERE owner_user_id=? AND active=1 ORDER BY id").bind(owner).all(),
@@ -367,7 +373,7 @@ export default {
    const financeUser=await currentUser(request,env);
    if(!financeUser)return json({error:"Please sign in."},401);
    if(!env.FINANCE_DB)return json({error:"Finance database is not configured."},503);
-   const financeOwner=await financeUserId(env.FINANCE_DB,financeUser.username);
+   const financeOwner=await financeUserId(env.FINANCE_DB,financeUser.user_id,financeUser.username);
    const month=new Date().toISOString().slice(0,7);
    const usage=await env.FINANCE_DB.prepare("SELECT feature_key,provider,model,input_tokens,output_tokens,cost_microusd,status,created_at FROM finance_ai_usage WHERE owner_user_id=? AND substr(created_at,1,7)=? ORDER BY id DESC LIMIT 500").bind(financeOwner,month).all();
    const plan=await env.FINANCE_DB.prepare("SELECT plan_code,ai_enabled,monthly_budget_microusd,daily_budget_microusd,monthly_request_limit,daily_request_limit FROM finance_ai_plans WHERE owner_user_id=?").bind(financeOwner).first();

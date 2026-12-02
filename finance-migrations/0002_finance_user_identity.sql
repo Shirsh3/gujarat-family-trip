@@ -1,8 +1,9 @@
 -- Stable internal identity for each authenticated Finance user.
--- All customers share this database; user_id is the tenant ownership key.
+-- user_id is issued by the shared authentication service; all users share this D1.
 CREATE TABLE IF NOT EXISTS finance_users (
  user_id TEXT PRIMARY KEY,
  auth_username TEXT NOT NULL UNIQUE,
+ legacy_backfilled_at TEXT,
  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 ALTER TABLE finance_accounts ADD COLUMN owner_user_id TEXT;

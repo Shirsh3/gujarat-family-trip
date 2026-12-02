@@ -7,8 +7,8 @@ Apply the migration using: npx wrangler d1 migrations apply personal-finance --r
 Then deploy using the repository's normal deployment workflow.
 
 ## Multi-user tenant isolation
-- Each authenticated user maps to an immutable internal `finance_users.user_id`; that UUID is the tenant ownership key. The auth username is only used to resolve the authenticated identity.
-- Accounts, categories, transactions, AI plans and AI usage are scoped by `owner_user_id` in the shared database. Existing records are lazily backfilled to the user's UUID on their next Finance request.
+- Each authenticated user maps to an immutable internal `finance_users.user_id`; that UUID is the tenant ownership key. The UUID is created by the shared authentication service and remains stable if a username changes.
+- Accounts, categories, transactions, AI plans and AI usage are scoped by `owner_user_id` in the shared database. Existing records are backfilled once to the authenticated user's UUID on their next Finance request.
 - The server derives tenant identity from the verified session; never accept tenant, plan, role or limits from browser input.
 - This is logical tenant isolation in one shared D1 database and one shared Worker deployment. No per-user database, Worker or infrastructure is provisioned.
 - Before public SaaS launch, migrate usernames to immutable tenant/user UUIDs and add membership, provisioning and audit records. Enterprise per-customer D1 databases can be added later.
