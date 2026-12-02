@@ -350,6 +350,15 @@ export default {
    }
    catch(e){return json({error:e.message||"Assistant temporarily unavailable. Please retry.",retryable:true},503)}
   }
+  if(url.pathname==="/api/finance/ai/usage"&&request.method==="GET"){
+   const financeUser=await currentUser(request,env);
+   if(!financeUser)return json({error:"Please sign in."},401);
+   if(!env.FINANCE_DB)return json({error:"Finance database is not configured."},503);
+   const month=new Date().toISOString().slice(0,7);
+   const usage=await env.FINANCE_DB.prepare("SELECT feature_key,provider,model,input_tokens,output_tokens,cost_microusd,status,created_at FROM finance_ai_usage WHERE owner_username=? AND substr(created_at,1,7)=? ORDER BY id DESC LIMIT 500").bind(financeUser.username,month).all();
+   const plan=await env.FINANCE_DB.prepare("SELECT plan_code,ai_enabled,monthly_budget_microusd,daily_budget_microusd,monthly_request_limit,daily_request_limit FROM finance_ai_plans WHERE owner_username=?").bind(financeUser.username).first();
+   return json({ok:true,plan:plan||{plan_code:"free",ai_enabled:0,monthly_budget_microusd:0,daily_budget_microusd:0,monthly_request_limit:0,daily_request_limit:0},usage:usage.results||[]});
+  }
   if(url.pathname.startsWith("/api/finance/"))return handleFinanceApi(request,env,url);
   if(url.pathname==="/finance"||url.pathname==="/finance/")return Response.redirect(new URL("/finance/index.html",url),302);
   return env.ASSETS.fetch(request);
