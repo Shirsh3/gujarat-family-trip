@@ -9,10 +9,12 @@ import android.os.Bundle
 import android.provider.Telephony
 import android.text.InputType
 import android.view.Gravity
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var serverReview: LinearLayout
+    private lateinit var ledgerView: LinearLayout
     private lateinit var status: TextView
     private lateinit var baseUrl: EditText
     private lateinit var email: EditText
@@ -82,10 +85,12 @@ class MainActivity : Activity() {
                 val data = FinanceApi.bootstrap(this)
                 val accounts = data.optJSONArray("accounts")?.length() ?: 0
                 val transactions = data.optJSONArray("transactions")?.length() ?: 0
-                runOnUiThread { renderServerEvents(data) }
+                runOnUiThread { renderServerEvents(data); renderLedger(data) }
                 "Connected. $accounts accounts · $transactions transactions."
             }
         })
+        page.addView(actionButton("Add account or card") { createAccountDialog() })
+        page.addView(actionButton("Add transaction") { createTransactionDialog() })
         page.addView(actionButton("Sync detected SMS alerts now") {
             runAsync("Syncing structured transaction candidates…") {
                 val result = FinanceApi.syncSms(this, SmsStore.all(this))
@@ -105,6 +110,9 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 16)
         }
         page.addView(status)
+        page.addView(sectionTitle("Accounts and recent transactions"))
+        ledgerView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(ledgerView)
         page.addView(sectionTitle("On-device SMS detection"))
         page.addView(TextView(this).apply {
             text = "Only parsed transaction fields are queued. Raw message bodies, OTPs, phone numbers and unrelated messages are not uploaded. New candidates remain pending review in Finance Manager; they do not automatically change your ledger."
@@ -198,6 +206,109 @@ class MainActivity : Activity() {
         showEvents()
     }
 
+
+
+    private fun renderLedger(data: org.json.JSONObject) {
+        if (!::ledgerView.isInitialized) return
+        ledgerView.removeAllViews()
+        val accounts = data.optJSONArray("accounts")
+        val transactions = data.optJSONArray("transactions")
+        if (accounts == null || accounts.length() == 0) {
+            ledgerView.addView(TextView(this).apply { text = "No accounts yet. Add a bank account, card, wallet or cash account."; textSize = 14f })
+        } else {
+            for (i in 0 until accounts.length()) {
+                val a = accounts.optJSONObject(i) ?: continue
+                ledgerView.addView(TextView(this).apply {
+                    text = a.optString("institution") + " · " + a.optString("name") + " (" + a.optString("account_type").replace("_", " ") + ")"
+                    textSize = 14f; setPadding(0, 8, 0, 8)
+                })
+            }
+        }
+        ledgerView.addView(sectionTitle("Recent activity"))
+        if (transactions == null || transactions.length() == 0) {
+            ledgerView.addView(TextView(this).apply { text = "No transactions recorded."; textSize = 14f })
+        } else {
+            for (i in 0 until minOf(transactions.length(), 15)) {
+                val t = transactions.optJSONObject(i) ?: continue
+                ledgerView.addView(TextView(this).apply {
+                    text = t.optString("transaction_date") + " · " + t.optString("merchant", "Transaction") +
+                        "\n₹" + "%.2f".format(t.optLong("amount_paise") / 100.0) + " · " +
+                        t.optString("transaction_type").replace("_", " ") + " · " + t.optString("account_name")
+                    textSize = 13f; setPadding(0, 8, 0, 8)
+                })
+            }
+        }
+    }
+
+    private fun createAccountDialog() {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val institution = field("Institution or provider", "")
+        val name = field("Account nickname", "")
+        val opening = field("Opening balance in ₹", "0")
+        opening.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+        val types = arrayOf("savings", "current", "credit_card", "overdraft", "wallet", "cash", "investment")
+        val type = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types) }
+        form.addView(institution); form.addView(name); form.addView(type); form.addView(opening)
+        val dialog = AlertDialog.Builder(this).setTitle("Add account or card").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val provider = institution.text.toString().trim()
+                val nickname = name.text.toString().trim()
+                val balance = opening.text.toString().toBigDecimalOrNull()
+                if (provider.isBlank() || nickname.isBlank() || balance == null) {
+                    showStatus("Enter a provider, nickname and valid opening balance."); return@setOnClickListener
+                }
+                dialog.dismiss()
+                runAsync("Saving account…") {
+                    FinanceApi.createAccount(this, provider, nickname, type.selectedItem.toString(), balance.movePointRight(2).toLong())
+                    val fresh = FinanceApi.bootstrap(this)
+                    runOnUiThread { renderLedger(fresh); renderServerEvents(fresh) }
+                    "Account added."
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun createTransactionDialog() {
+        runAsync("Loading accounts…") {
+            val data = FinanceApi.bootstrap(this)
+            val accounts = data.optJSONArray("accounts")
+            if (accounts == null || accounts.length() == 0) throw IllegalStateException("Add an account before recording a transaction.")
+            runOnUiThread {
+                val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+                val amount = field("Amount in ₹", "")
+                amount.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                val merchant = field("Merchant or description", "")
+                val date = field("Date (YYYY-MM-DD)", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(Date()))
+                val types = arrayOf("expense", "income", "investment", "transfer_in", "transfer_out", "card_purchase", "card_payment", "refund")
+                val type = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types) }
+                val labels = (0 until accounts.length()).mapNotNull { i -> accounts.optJSONObject(i)?.let { it.optString("institution") + " · " + it.optString("name") } }
+                val account = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, labels) }
+                form.addView(amount); form.addView(type); form.addView(account); form.addView(date); form.addView(merchant)
+                val dialog = AlertDialog.Builder(this).setTitle("Add transaction").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = amount.text.toString().toBigDecimalOrNull()
+                        val day = date.text.toString()
+                        if (value == null || value <= java.math.BigDecimal.ZERO || !day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                            showStatus("Enter a valid amount and date."); return@setOnClickListener
+                        }
+                        val accountId = accounts.optJSONObject(account.selectedItemPosition)?.optLong("id") ?: 0L
+                        dialog.dismiss()
+                        runAsync("Saving transaction…") {
+                            FinanceApi.createTransaction(this, accountId, value.movePointRight(2).toLong(), type.selectedItem.toString(), day, merchant.text.toString())
+                            val fresh = FinanceApi.bootstrap(this)
+                            runOnUiThread { renderLedger(fresh); renderServerEvents(fresh) }
+                            "Transaction saved."
+                        }
+                    }
+                }
+                dialog.show()
+            }
+            "Accounts loaded."
+        }
+    }
 
     private fun renderServerEvents(data: org.json.JSONObject) {
         if (!::serverReview.isInitialized) return
