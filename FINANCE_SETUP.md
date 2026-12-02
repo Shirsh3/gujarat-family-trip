@@ -1,14 +1,34 @@
-# Finance Manager setup
+# Finance Manager setup and architecture
 
-The Finance Manager UI lives at /finance/ in the existing Gujarat Family Yatra Worker. Its API is authenticated with the existing private-site session, and records are scoped to the signed-in username.
+## Deployment
+Finance UI lives at /finance/ in the existing Gujarat Family Yatra Worker. It reuses the authenticated site session but uses a dedicated D1 database named personal-finance. The trip DB remains untouched. The Finance D1 binding FINANCE_DB and supplied database ID are configured in wrangler.jsonc.
 
-## Dedicated finance database (required)
-Financial data must not share the trip database. In Cloudflare Dashboard, create a new D1 database named personal-finance. Add a Worker D1 binding named FINANCE_DB pointing to that database. Add the same binding to wrangler.jsonc with the real database ID and migrations_dir set to ./finance-migrations. Apply finance-migrations/0001_finance_core.sql to this new database, then redeploy.
+Apply the migration using: npx wrangler d1 migrations apply personal-finance --remote
+Then deploy using the repository's normal deployment workflow.
 
-Do not reuse the DB binding or gujarat-trip-reviews database.
+## Multi-user tenant isolation
+- Each signed-in username is a tenant key (owner_username).
+- Accounts, categories, transactions, AI plans and AI usage are tenant-scoped.
+- The server derives tenant identity from the verified session; never accept tenant, plan, role or limits from browser input.
+- This is logical tenant isolation in a shared D1 database, not a separate physical database for each customer. It scales to many users without creating one database per person.
+- Before public SaaS launch, migrate usernames to immutable tenant/user UUIDs and add membership, provisioning and audit records. Enterprise per-customer D1 databases can be added later.
 
-## First use
-Sign in to the existing private family site, then open /finance/. Add each bank account and card separately, then create categories and add transactions. Use nicknames and last four digits only; never store passwords, OTPs, PINs or CVVs.
+## AI is a separate billable subsystem
+- Ledger APIs never invoke AI.
+- Future AI endpoints must be under /api/finance/ai/* and use a separate policy/gateway module.
+- finance_ai_plans stores per-tenant plan, enable/disable flag, daily/monthly USD micro-unit budgets and daily/monthly request ceilings.
+- finance_ai_usage stores feature, provider, model, token counts, measured cost, request ID and outcome.
+- AI must fail closed if no plan exists, AI is disabled or quota is exhausted.
+- Check budgets server-side before each request; reserve budget to prevent concurrent overspend; settle actual provider usage afterwards. Record failed/blocked attempts as well.
+- Meter each feature independently: categorisation, summaries, insights and chat. Only administrators can alter plans/limits, through audited server-side controls.
+- No AI provider calls are included in P0. These tables are the foundation, not a claim that metering is already active.
 
-## P0 scope
-Manual accounts, categories and transaction entry; cash-book history; monthly income, expense and investment totals; category-wise spending. Transfers, credit-card payments and reloads are distinct types and excluded from purchase-expense totals. SMS capture, Gmail sync, statement import, balance reconciliation and AI summaries are future phases.
+## PII minimisation
+- Do not send names, email, phone, account/card numbers, bank narration, transaction IDs, SMS bodies, balances or raw transaction rows to AI.
+- Prefer local deterministic categorisation. For AI, send only purpose-built aggregates or coarse labels with identifiers removed (e.g. anonymised category totals). If a feature cannot work without merchant details, keep it local or require explicit opt-in for that feature.
+- Never log prompt bodies or raw financial data. AI suggestions must not directly mutate ledger entries or initiate payments.
+- Browser assets should be same-origin; do not add third-party analytics, trackers or telemetry.
+
+## Local data and residency
+"Local only" here means records remain in your Cloudflare account's private D1 environment and are not copied to third-party analytics. D1 is managed cloud storage, not storage on your Mac and not an India-only data-residency guarantee. Confirm Cloudflare's current data-location controls and terms before promising India residency.
+- Use nicknames and last four digits only. Never store passwords, OTPs, PINs, CVVs or full card numbers.
