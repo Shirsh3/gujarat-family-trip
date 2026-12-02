@@ -10,6 +10,7 @@ object FinanceApi {
     private const val PREFS = "finance_api_settings"
     private const val COOKIE = "finance_cookie"
     private const val DEVICE_TOKEN = "device_token"
+    private const val DEVICE_ID = "device_id"
     fun baseUrl(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("base_url", "")?.trim()?.trimEnd('/') ?: ""
     fun saveBaseUrl(context: Context, value: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("base_url", value.trim().trimEnd('/')).apply() }
     fun isConfigured(context: Context) = baseUrl(context).startsWith("https://")
@@ -41,6 +42,7 @@ object FinanceApi {
     fun registerDevice(context: Context, deviceName: String = android.os.Build.MODEL): JSONObject {
         val result = request(context, "/api/finance/devices/register", "POST", JSONObject().put("deviceName", deviceName))
         SecureStore.put(context, DEVICE_TOKEN, result.getString("deviceToken"))
+        SecureStore.put(context, DEVICE_ID, result.getString("deviceId"))
         return result
     }
     fun bootstrap(context: Context) = request(context, "/api/finance/bootstrap")
@@ -69,9 +71,12 @@ object FinanceApi {
         return request(context, "/api/finance/sms/events/" + eventId + "/review", "POST", body)
     }
     fun logout(context: Context) {
+        val deviceId = SecureStore.get(context, DEVICE_ID)
+        if (deviceId != null) try { request(context, "/api/finance/devices/" + deviceId + "/revoke", "POST", JSONObject()) } catch (_: Exception) {}
         try { request(context, "/api/finance/auth/logout", "POST", JSONObject()) } catch (_: Exception) {}
         SecureStore.remove(context, COOKIE)
         SecureStore.remove(context, DEVICE_TOKEN)
+        SecureStore.remove(context, DEVICE_ID)
     }
     fun hasDeviceToken(context: Context) = SecureStore.get(context, DEVICE_TOKEN) != null
 }
