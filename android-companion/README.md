@@ -27,7 +27,7 @@ From this directory with JDK 17 and Android SDK 35 installed:
 
     gradle assembleDebug
 
-APK output: app/build/outputs/apk/debug/app-debug.apk.
+APK output: app/build/outputs/apk/debug/app-debug.apk. The feature-branch GitHub Actions workflow also uploads the debug APK as the finance-companion-debug-apk artifact after a successful build. Treat that artifact as a test build, not a production release.
 
 ## Privacy and security boundaries
 
