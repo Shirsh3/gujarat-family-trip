@@ -162,6 +162,55 @@ function hotelResearchPrompt(query,thinkHarder){
    ?" Include listing-match confidence, evidence gaps, cleanliness/room/bathroom/staff/noise/parking/location notes, and family/toddler suitability. Maximum 700 words."
    :" Keep under 350 words and prioritise identity + the most useful verified evidence.");
 }
+
+async function handleFinanceApi(request, env, url) {
+ const user=await currentUser(request,env);
+ if(!user)return json({error:"Please sign in to access Finance Manager."},401);
+ if(!env.FINANCE_DB)return json({error:"Finance database is not configured. Follow FINANCE_SETUP.md to connect the dedicated D1 database."},503);
+ const origin=request.headers.get("Origin");if(origin&&new URL(origin).host!==url.host)return json({error:"Cross-origin requests are not allowed."},403);
+ const db=env.FINANCE_DB,owner=user.username;
+ if(url.pathname==="/api/finance/bootstrap"&&request.method==="GET"){
+  const [accounts,categories,transactions]=await Promise.all([
+   db.prepare("SELECT id,institution,name,account_type,opening_balance_paise,currency FROM finance_accounts WHERE owner_username=? AND active=1 ORDER BY id").bind(owner).all(),
+   db.prepare("SELECT id,name,category_kind,parent_id,color FROM finance_categories WHERE owner_username=? AND active=1 ORDER BY category_kind,name").bind(owner).all(),
+   db.prepare("SELECT t.id,t.account_id,t.category_id,t.transaction_type,t.amount_paise,t.transaction_date,t.merchant,t.narration,t.notes,a.name AS account_name,c.name AS category_name FROM finance_transactions t JOIN finance_accounts a ON a.id=t.account_id AND a.owner_username=t.owner_username LEFT JOIN finance_categories c ON c.id=t.category_id AND c.owner_username=t.owner_username WHERE t.owner_username=? ORDER BY t.transaction_date DESC,t.id DESC LIMIT 500").bind(owner).all()
+  ]);
+  const rows=transactions.results||[],month=new Date().toISOString().slice(0,7),m=rows.filter(x=>String(x.transaction_date).slice(0,7)===month);
+  const sum=types=>m.filter(x=>types.includes(x.transaction_type)).reduce((n,x)=>n+Number(x.amount_paise||0),0);
+  return json({ok:true,accounts:accounts.results||[],categories:categories.results||[],transactions:rows,summary:{month,incomePaise:sum(["income"]),expensesPaise:sum(["expense","card_purchase"]),investmentsPaise:sum(["investment"]),transactionCount:m.length}});
+ }
+ if(url.pathname==="/api/finance/accounts"&&request.method==="POST"){
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  const institution=typeof b.institution==="string"?b.institution.trim().slice(0,60):"",name=typeof b.name==="string"?b.name.trim().slice(0,80):"",type=String(b.accountType||""),opening=Number(b.openingBalancePaise||0);
+  if(!institution||!name||!["savings","current","credit_card","overdraft","wallet","cash","investment"].includes(type)||!Number.isSafeInteger(opening)||Math.abs(opening)>1000000000000)return json({error:"Enter valid account details."},400);
+  const r=await db.prepare("INSERT INTO finance_accounts(owner_username,institution,name,account_type,opening_balance_paise,currency) VALUES(?,?,?,?,?,'INR')").bind(owner,institution,name,type,opening).run();
+  return json({ok:true,id:r.meta?.last_row_id},201);
+ }
+ if(url.pathname==="/api/finance/categories"&&request.method==="POST"){
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  const name=typeof b.name==="string"?b.name.trim().slice(0,80):"",kind=String(b.kind||"");
+  if(!name||!["expense","income","investment"].includes(kind))return json({error:"Enter a category name and valid type."},400);
+  const parent=b.parentId==null?null:Number(b.parentId);
+  if(parent!==null&&(!Number.isSafeInteger(parent)||!await db.prepare("SELECT id FROM finance_categories WHERE id=? AND owner_username=?").bind(parent,owner).first()))return json({error:"Parent category not found."},400);
+  const r=await db.prepare("INSERT INTO finance_categories(owner_username,name,category_kind,parent_id,color) VALUES(?,?,?,?,?)").bind(owner,name,kind,parent,typeof b.color==="string"?b.color.slice(0,24):"#477a69").run();
+  return json({ok:true,id:r.meta?.last_row_id},201);
+ }
+ if(url.pathname==="/api/finance/transactions"&&request.method==="POST"){
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  const accountId=Number(b.accountId),categoryId=b.categoryId==null||b.categoryId===""?null:Number(b.categoryId),amount=Number(b.amountPaise),type=String(b.type||""),date=String(b.date||"");
+  if(!Number.isSafeInteger(accountId)||!Number.isSafeInteger(amount)||amount<=0||amount>1000000000000||!["expense","income","investment","transfer_in","transfer_out","refund","card_payment","card_purchase","card_refund","card_reload_in","card_reload_out"].includes(type)||!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"Enter valid transaction details."},400);
+  if(!await db.prepare("SELECT id FROM finance_accounts WHERE id=? AND owner_username=? AND active=1").bind(accountId,owner).first())return json({error:"Account not found."},404);
+  if(categoryId!==null&&(!Number.isSafeInteger(categoryId)||!await db.prepare("SELECT id FROM finance_categories WHERE id=? AND owner_username=? AND active=1").bind(categoryId,owner).first()))return json({error:"Category not found."},400);
+  const key=typeof b.dedupeKey==="string"?b.dedupeKey.slice(0,160):null;
+  if(key){const dup=await db.prepare("SELECT id FROM finance_transactions WHERE owner_username=? AND dedupe_key=?").bind(owner,key).first();if(dup)return json({ok:true,duplicate:true,id:dup.id})}
+  const r=await db.prepare("INSERT INTO finance_transactions(owner_username,account_id,category_id,transaction_type,amount_paise,transaction_date,merchant,narration,notes,dedupe_key,source) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(owner,accountId,categoryId,type,amount,date,String(b.merchant||"").trim().slice(0,120),String(b.narration||"").trim().slice(0,240),String(b.notes||"").trim().slice(0,500),key,b.source==="sms"?"sms":"manual").run();
+  return json({ok:true,id:r.meta?.last_row_id},201);
+ }
+ const match=url.pathname.match(/^\/api\/finance\/transactions\/(\d+)$/);
+ if(match&&request.method==="DELETE"){const r=await db.prepare("DELETE FROM finance_transactions WHERE id=? AND owner_username=?").bind(Number(match[1]),owner).run();return json({ok:true,deleted:Number(r.meta?.changes||0)===1})}
+ return json({error:"Finance endpoint not found."},404);
+}
+
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
@@ -301,6 +350,8 @@ export default {
    }
    catch(e){return json({error:e.message||"Assistant temporarily unavailable. Please retry.",retryable:true},503)}
   }
+  if(url.pathname.startsWith("/api/finance/"))return handleFinanceApi(request,env,url);
+  if(url.pathname==="/finance"||url.pathname==="/finance/")return Response.redirect(new URL("/finance/index.html",url),302);
   return env.ASSETS.fetch(request);
  }
 };
