@@ -32,7 +32,7 @@ object SmsParser {
         if (amount <= java.math.BigDecimal.ZERO || amount > java.math.BigDecimal("1000000000")) return null
         val paise = amount.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
 
-        val senderHint = (sender ?: "UNKNOWN").uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(16)
+        val rawSender = (sender ?: "").uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }\n        // Never persist a numeric sender/phone number as a sender identifier.\n        val senderHint = rawSender.takeIf { it.any(Char::isLetter) && it.length in 2..16 } ?: "UNKNOWN"
         val last4 = accountPattern.find(body)?.groupValues?.getOrNull(1)
         val merchant = merchantPattern.find(body)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
         val confidence = when {
