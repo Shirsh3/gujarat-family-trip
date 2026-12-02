@@ -34,7 +34,7 @@ test("SMS ingestion accepts only structured events and never stores raw SMS bodi
  assert.match(androidApi,/occurredAtMillis/);
 });
 test("SMS candidates require user confirmation and support reversible duplicate decisions",()=>{
- assert.match(worker,/status==='duplicate'/);
+ assert.match(worker,/status==="duplicate"/);
  assert.match(worker,/Confirmed by user/);
  assert.match(worker,/Restored for review/);
  assert.match(worker,/canonical_transaction_id/);
