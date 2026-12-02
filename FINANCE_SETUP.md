@@ -32,3 +32,10 @@ Then deploy using the repository's normal deployment workflow.
 ## Local data and residency
 "Local only" here means records remain in your Cloudflare account's private D1 environment and are not copied to third-party analytics. D1 is managed cloud storage, not storage on your Mac and not an India-only data-residency guarantee. Confirm Cloudflare's current data-location controls and terms before promising India residency.
 - Use nicknames and last four digits only. Never store passwords, OTPs, PINs, CVVs or full card numbers.
+
+## Open registration (beta)
+- Finance has a separate email/password account system and a separate `finance_session` cookie. New Finance registrations do not create a Gujarat-trip website account.
+- Registration uses a 12+ character password with uppercase, lowercase and a number. Passwords are PBKDF2-HMAC-SHA256 hashes with per-user random salts; raw passwords are never stored.
+- Registration is open. Durable D1-backed IP-hash rate limits are applied to registration and sign-in attempts; raw IP addresses are not stored in the Finance rate-limit table.
+- Email verification and self-service password reset are not implemented yet. Treat this as a controlled beta, use an email address you control, and do not invite the public until verification, recovery, abuse controls (e.g. Turnstile) and security review are complete.
+- Existing private-site users can link their current Finance ledger to an email/password account during registration. Finance-only accounts do not gain access to the family trip site.
