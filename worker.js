@@ -182,8 +182,80 @@ async function financeUserId(db, userId, username) {
  return userId;
 }
 
+
+function financeSessionCookie(token){return "finance_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+SESSION_TTL_SECONDS;}
+function clearFinanceSessionCookie(){return "finance_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";}
+async function currentFinanceUser(request,env){
+ if(!env.FINANCE_DB||!env.SESSION_SECRET)return null;
+ const token=cookieValue(request,"finance_session");
+ if(token){
+  const session=await verifySession(token,env.SESSION_SECRET);
+  if(session&&session.sub){
+   const user=await env.FINANCE_DB.prepare("SELECT user_id,auth_username,display_name,active FROM finance_users WHERE user_id=?").bind(session.sub).first();
+   if(user&&user.active===1)return {user_id:user.user_id,username:user.auth_username,display_name:user.display_name||user.auth_username};
+  }
+ }
+ const legacy=await currentUser(request,env);
+ if(!legacy)return null;
+ const existing=await env.FINANCE_DB.prepare("SELECT user_id,password_hash FROM finance_users WHERE user_id=?").bind(legacy.user_id).first();
+ if(existing&&existing.password_hash)return null;
+ await financeUserId(env.FINANCE_DB,legacy.user_id,legacy.username);
+ const user=await env.FINANCE_DB.prepare("SELECT user_id,auth_username,display_name,active FROM finance_users WHERE user_id=?").bind(legacy.user_id).first();
+ return user&&user.active===1?{user_id:user.user_id,username:user.auth_username,display_name:user.display_name||legacy.display_name}:null;
+}
+async function financeRateLimit(db,request,action,limit,windowSeconds,secret){
+ const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+ const digest=await crypto.subtle.digest("SHA-256",encoder.encode(secret+"|"+action+"|"+ip));
+ const ipHash=hex(digest),bucket=Math.floor(Date.now()/(windowSeconds*1000));
+ const row=await db.prepare("INSERT INTO finance_auth_attempts(action,ip_hash,window_bucket,attempts) VALUES(?,?,?,1) ON CONFLICT(action,ip_hash,window_bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts").bind(action,ipHash,bucket).first();
+ return Number(row?.attempts||0)<=limit;
+}
+function passwordMatches(actual,expected){if(actual.length!==expected.length)return false;let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];return diff===0;}
+async function createFinanceSession(user,env){
+ const token=await signSession({sub:user.user_id,exp:Math.floor(Date.now()/1000)+SESSION_TTL_SECONDS},env.SESSION_SECRET);
+ return new Response(JSON.stringify({ok:true,user:{id:user.user_id,email:user.auth_username,displayName:user.display_name}}),{headers:{...JSON_HEADERS,"Set-Cookie":financeSessionCookie(token)}});
+}
+async function handleFinanceAuth(request,env,url){
+ if(!env.FINANCE_DB||!env.SESSION_SECRET)return json({error:"Finance sign-in is not configured."},503);
+ const origin=request.headers.get("Origin");if(origin&&new URL(origin).host!==url.host)return json({error:"Request not allowed."},403);
+ const db=env.FINANCE_DB;
+ if(url.pathname==="/api/finance/auth/register"&&request.method==="POST"){
+  if(!await financeRateLimit(db,request,"register",5,3600,env.SESSION_SECRET))return json({error:"Too many registration attempts. Please try again later."},429);
+  let body;try{body=await request.json()}catch{return json({error:"Invalid registration details."},400)}
+  const email=typeof body.email==="string"?body.email.trim().toLowerCase():"",displayName=typeof body.displayName==="string"?body.displayName.trim().slice(0,80):"",password=typeof body.password==="string"?body.password:"";
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)||email.length>254)return json({error:"Enter a valid email address."},400);
+  if(!displayName)return json({error:"Enter your name."},400);
+  if(password.length<12||password.length>128||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password))return json({error:"Use 12–128 characters with at least one uppercase letter, lowercase letter and number."},400);
+  const exists=await db.prepare("SELECT user_id FROM finance_users WHERE lower(auth_username)=?").bind(email).first();
+  if(exists)return json({error:"An account with this email already exists. Please sign in."},409);
+  const salt=crypto.getRandomValues(new Uint8Array(16)),hash=await derivePassword(password,salt,100000),legacy=await currentUser(request,env),userId=legacy?.user_id||crypto.randomUUID();
+  if(legacy)await financeUserId(db,userId,legacy.username);
+  try{
+   if(legacy)await db.prepare("UPDATE finance_users SET auth_username=?,display_name=?,password_salt=?,password_hash=?,iterations=100000,active=1 WHERE user_id=?").bind(email,displayName,hex(salt),hex(hash),userId).run();
+   else await db.prepare("INSERT INTO finance_users(user_id,auth_username,display_name,password_salt,password_hash,iterations,active,legacy_backfilled_at) VALUES(?,?,?,?,?,100000,1,datetime('now'))").bind(userId,email,displayName,hex(salt),hex(hash)).run();
+  }catch(error){return json({error:"Could not create the account. The email may already be registered."},409)}
+  return createFinanceSession({user_id:userId,auth_username:email,display_name:displayName},env);
+ }
+ if(url.pathname==="/api/finance/auth/login"&&request.method==="POST"){
+  if(!await financeRateLimit(db,request,"login",10,900,env.SESSION_SECRET))return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
+  let body;try{body=await request.json()}catch{return json({error:"Invalid sign-in details."},400)}
+  const email=typeof body.email==="string"?body.email.trim().toLowerCase():"",password=typeof body.password==="string"?body.password:"";
+  if(!email||email.length>254||!password||password.length>128)return json({error:"Enter your email and password."},400);
+  const user=await db.prepare("SELECT user_id,auth_username,display_name,password_salt,password_hash,iterations,active FROM finance_users WHERE lower(auth_username)=?").bind(email).first();
+  if(!user||user.active!==1||!user.password_salt||!user.password_hash)return json({error:"Incorrect email or password."},401);
+  const salt=fromHex(user.password_salt),expected=fromHex(user.password_hash);
+  if(salt.length!==16||expected.length!==32)return json({error:"Incorrect email or password."},401);
+  const actual=await derivePassword(password,salt,Number(user.iterations)||100000);
+  if(!passwordMatches(actual,expected))return json({error:"Incorrect email or password."},401);
+  return createFinanceSession(user,env);
+ }
+ if(url.pathname==="/api/finance/auth/logout"&&request.method==="POST")return new Response(JSON.stringify({ok:true}),{headers:{...JSON_HEADERS,"Set-Cookie":clearFinanceSessionCookie()}});
+ if(url.pathname==="/api/finance/auth/me"&&request.method==="GET"){const user=await currentFinanceUser(request,env);return user?json({authenticated:true,user:{id:user.user_id,email:user.username,displayName:user.display_name}}):json({authenticated:false},401);}
+ return json({error:"Finance auth endpoint not found."},404);
+}
+
 async function handleFinanceApi(request, env, url) {
- const user=await currentUser(request,env);
+ const user=await currentFinanceUser(request,env);
  if(!user)return json({error:"Please sign in to access Finance Manager."},401);
  if(!env.FINANCE_DB)return json({error:"Finance database is not configured. Follow FINANCE_SETUP.md to connect the shared Finance D1 database."},503);
  const origin=request.headers.get("Origin");if(origin&&new URL(origin).host!==url.host)return json({error:"Cross-origin requests are not allowed."},403);
@@ -233,7 +305,8 @@ async function handleFinanceApi(request, env, url) {
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
-  if(url.pathname==="/api/auth/login"&&request.method==="POST"){
+  if(url.pathname.startsWith("/api/finance/auth/"))return handleFinanceAuth(request,env,url);
+   if(url.pathname==="/api/auth/login"&&request.method==="POST"){
    let loginStage="configuration";
    try{
    if(!env.DB||!env.SESSION_SECRET)return json({error:"Login service is not configured yet."},503);
@@ -370,7 +443,7 @@ export default {
    catch(e){return json({error:e.message||"Assistant temporarily unavailable. Please retry.",retryable:true},503)}
   }
   if(url.pathname==="/api/finance/ai/usage"&&request.method==="GET"){
-   const financeUser=await currentUser(request,env);
+   const financeUser=await currentFinanceUser(request,env);
    if(!financeUser)return json({error:"Please sign in."},401);
    if(!env.FINANCE_DB)return json({error:"Finance database is not configured."},503);
    const financeOwner=await financeUserId(env.FINANCE_DB,financeUser.user_id,financeUser.username);
