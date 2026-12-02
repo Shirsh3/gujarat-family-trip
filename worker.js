@@ -342,8 +342,9 @@ export default {
    const user=await currentUser(request,env);return user?json({authenticated:true,user:{username:user.username,displayName:user.display_name,role:user.role}}):json({authenticated:false},401);
   }
 
+  const financePublicPath=url.pathname.startsWith("/finance/")||url.pathname==="/finance"||url.pathname.startsWith("/api/finance/");
   const publicPaths = new Set(["/login","/login.html","/api/health","/api/auth/login","/api/auth/logout","/api/auth/me"]);
-  if(!publicPaths.has(url.pathname)){
+  if(!financePublicPath&&!publicPaths.has(url.pathname)){
    if(!env.DB||!env.SESSION_SECRET)return url.pathname.startsWith("/api/")?json({error:"Private site login is not configured."},503):new Response("Site setup in progress", {status:503});
    const user=await currentUser(request,env);
    if(!user)return url.pathname.startsWith("/api/")?json({error:"Please sign in to continue."},401):new Response("Sign in required", {status:302,headers:{Location:"/login.html?next="+encodeURIComponent(url.pathname+url.search),"Cache-Control":"no-store"}});
