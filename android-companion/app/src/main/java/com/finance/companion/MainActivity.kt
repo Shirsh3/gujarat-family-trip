@@ -75,6 +75,7 @@ class MainActivity : Activity() {
             if (address.isBlank() || secret.isBlank()) {
                 showStatus("Enter your Finance email and password.")
             } else runAsync("Signing in and registering this phone…") {
+                FinanceApi.logout(this)
                 FinanceApi.login(this, address, secret)
                 FinanceApi.registerDevice(this)
                 scheduleSync()
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
             if (name.isBlank() || address.isBlank() || secret.isBlank()) {
                 showStatus("Enter your name, email and password.")
             } else runAsync("Creating Finance account and pairing this phone…") {
+                FinanceApi.logout(this)
                 FinanceApi.register(this, address, name, secret)
                 FinanceApi.registerDevice(this)
                 scheduleSync()
