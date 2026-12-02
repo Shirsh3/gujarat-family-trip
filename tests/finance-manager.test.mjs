@@ -14,3 +14,33 @@ test("Finance signup is separate from trip-site accounts and uses a dedicated se
 test("Finance signup enforces email and strong password requirements",()=>{assert.match(worker,/12–128 characters/);assert.match(worker,/password\.length<12/);assert.match(worker,/lower\(auth_username\)/);});
 
 test("Finance frontend bundles React locally and does not load code from a third-party CDN",()=>{assert.doesNotMatch(app,/https:\/\/esm\.sh/);assert.match(read("../finance/index.html"),/app\.bundle\.js/);});
+
+const androidMigration=read("../finance-migrations/0004_finance_android_devices.sql");
+const androidApi=read("../android-companion/app/src/main/java/com/finance/companion/FinanceApi.kt");
+const androidStore=read("../android-companion/app/src/main/java/com/finance/companion/SmsStore.kt");
+const androidWorker=read("../android-companion/app/src/main/java/com/finance/companion/SmsSyncWorker.kt");
+test("Android device tokens are tenant-bound, hashed at rest and revocable",()=>{
+ assert.match(androidMigration,/CREATE TABLE IF NOT EXISTS finance_devices/);
+ assert.match(androidMigration,/token_hash TEXT NOT NULL UNIQUE/);
+ assert.match(worker,/finance_devices WHERE token_hash=\?/);
+ assert.match(worker,/revoked_at IS NULL/);
+ assert.match(worker,/finance_devices SET revoked_at/);
+});
+test("SMS ingestion accepts only structured events and never stores raw SMS bodies",()=>{
+ assert.match(worker,/handleFinanceDeviceIngest/);
+ assert.match(worker,/finance_sms_events/);
+ assert.match(worker,/source_fingerprint/);
+ assert.doesNotMatch(androidApi,/messageBody|Telephony\.Sms\.BODY/);
+ assert.match(androidApi,/occurredAtMillis/);
+});
+test("SMS candidates require user confirmation and support reversible duplicate decisions",()=>{
+ assert.match(worker,/status==='duplicate'/);
+ assert.match(worker,/Confirmed by user/);
+ assert.match(worker,/Restored for review/);
+ assert.match(worker,/canonical_transaction_id/);
+});
+test("Android stores the candidate queue encrypted and retries sync in the background",()=>{
+ assert.match(androidStore,/SecureStore\.put/);
+ assert.match(androidWorker,/Result\.retry\(\)/);
+ assert.match(androidApi,/events\.chunked\(50\)/);
+});
