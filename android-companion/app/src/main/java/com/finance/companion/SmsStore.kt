@@ -13,12 +13,6 @@ object SmsStore {
     fun add(context: Context, event: ParsedSmsTransaction) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = JSONArray(prefs.getString(KEY_EVENTS, "[]"))
-        val fingerprint = listOf(event.senderHint, event.amountPaise, event.direction, event.accountLast4.orEmpty(), event.occurredAtMillis).joinToString("|")
-        for (i in 0 until existing.length()) {
-            val old = existing.optJSONObject(i) ?: continue
-            val oldFingerprint = listOf(old.optString("senderHint"), old.optLong("amountPaise"), old.optString("direction"), old.optString("accountLast4").takeIf { it != "null" }.orEmpty(), old.optLong("occurredAtMillis")).joinToString("|")
-            if (oldFingerprint == fingerprint) return
-        }
         val row = JSONObject().apply {
             put("senderHint", event.senderHint)
             put("amountPaise", event.amountPaise)
