@@ -11,3 +11,7 @@ migrations/
 tests/
 package.json
 package-lock.json
+
+# Finance database migration and setup documentation are private source files
+finance-migrations/
+FINANCE_SETUP.md
