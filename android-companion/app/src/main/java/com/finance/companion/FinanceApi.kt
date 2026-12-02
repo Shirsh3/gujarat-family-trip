@@ -48,12 +48,20 @@ object FinanceApi {
     fun bootstrap(context: Context) = request(context, "/api/finance/bootstrap")
     fun syncSms(context: Context, events: List<ParsedSmsTransaction>): JSONObject {
         val token = SecureStore.get(context, DEVICE_TOKEN) ?: throw IllegalStateException("This phone is not paired yet. Sign in and pair this device.")
-        val array = JSONArray()
-        events.forEach { e -> array.put(JSONObject().put("amountPaise", e.amountPaise).put("direction", e.direction)
-            .put("accountLast4", e.accountLast4 ?: JSONObject.NULL).put("senderHint", e.senderHint)
-            .put("merchant", e.merchant ?: "").put("occurredAtMillis", e.occurredAtMillis)) }
-        return request(context, "/api/finance/sms/ingest", "POST", JSONObject().put("events", array), token)
+        var accepted = 0
+        var duplicates = 0
+        events.chunked(50).forEach { batch ->
+            val array = JSONArray()
+            batch.forEach { e -> array.put(JSONObject().put("amountPaise", e.amountPaise).put("direction", e.direction)
+                .put("accountLast4", e.accountLast4 ?: JSONObject.NULL).put("senderHint", e.senderHint)
+                .put("merchant", e.merchant ?: "").put("occurredAtMillis", e.occurredAtMillis)) }
+            val result = request(context, "/api/finance/sms/ingest", "POST", JSONObject().put("events", array), token)
+            accepted += result.optInt("accepted")
+            duplicates += result.optInt("duplicates")
+        }
+        return JSONObject().put("ok", true).put("accepted", accepted).put("duplicates", duplicates)
     }
+
     fun createAccount(context: Context, institution: String, name: String, type: String, openingBalancePaise: Long): JSONObject =
         request(context, "/api/finance/accounts", "POST", JSONObject()
             .put("institution", institution).put("name", name).put("accountType", type)
