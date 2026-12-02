@@ -21,6 +21,6 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install locked dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Validate Worker and Finance tenant isolation
-        run: npm run check
+        run: npm run check && npm run build

@@ -1,5 +1,5 @@
-import React,{useEffect,useMemo,useState} from "https://esm.sh/react@18.3.1";
-import{createRoot}from"https://esm.sh/react-dom@18.3.1/client";
+import React,{useEffect,useMemo,useState} from "react";
+import{createRoot}from"react-dom/client";
 const h=React.createElement;
 const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((Number(n)||0)/100);
 const today=()=>new Date().toISOString().slice(0,10);

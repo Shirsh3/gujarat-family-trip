@@ -12,3 +12,5 @@ test("Finance UI has cash book, account and category workflows",()=>{for(const s
 
 test("Finance signup is separate from trip-site accounts and uses a dedicated session cookie",()=>{assert.match(worker,/\/api\/finance\/auth\/register/);assert.match(worker,/finance_session/);assert.match(worker,/finance_auth_attempts/);assert.match(worker,/currentFinanceUser\(request,env\)/);assert.match(worker,/url\.pathname\.startsWith\("\/finance\//);});
 test("Finance signup enforces email and strong password requirements",()=>{assert.match(worker,/12–128 characters/);assert.match(worker,/password\.length<12/);assert.match(worker,/lower\(auth_username\)/);});
+
+test("Finance frontend bundles React locally and does not load code from a third-party CDN",()=>{assert.doesNotMatch(app,/https:\/\/esm\.sh/);assert.match(read("../finance/index.html"),/app\.bundle\.js/);});
