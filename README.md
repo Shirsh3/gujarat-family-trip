@@ -47,3 +47,7 @@ npm run check
 
 - Trip facts, estimates and booking details must be verified with the relevant provider before travel.
 - Browser-local expense and checklist data remain local to each device until those features are migrated to shared D1 records.
+
+## Personal Finance Manager (in progress)
+
+A separate React cash-book workspace is being added at `/finance/`. It uses the existing Worker's private session and a dedicated Cloudflare D1 database for finance records. See `FINANCE_SETUP.md` for the one-time D1 binding and migration setup. Do not point the finance binding at the trip database.
