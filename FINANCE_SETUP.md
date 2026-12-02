@@ -3,8 +3,7 @@
 ## Deployment
 Finance UI lives at /finance/ in the existing Gujarat Family Yatra Worker. It reuses the authenticated site session but uses one shared Finance D1 database named personal-finance for all users. The trip DB remains untouched. The Finance D1 binding FINANCE_DB and supplied database ID are configured in wrangler.jsonc.
 
-Apply the migration using: npx wrangler d1 migrations apply personal-finance --remote
-Then deploy using the repository's normal deployment workflow.
+The Finance migration directory now includes 0001–0004. Migration 0004 adds Android device credentials and the SMS review inbox. For a private test environment, apply migrations with: npx wrangler d1 migrations apply personal-finance --remote. Do not apply migrations to production until the schema and backup plan have been reviewed and explicitly approved. Deploy only after the matching schema is present.
 
 ## Multi-user tenant isolation
 - Each authenticated user maps to an immutable internal `finance_users.user_id`; that UUID is the tenant ownership key. The UUID is created by the shared authentication service and remains stable if a username changes.
@@ -39,3 +38,14 @@ Then deploy using the repository's normal deployment workflow.
 - Registration is open. Durable D1-backed IP-hash rate limits are applied to registration and sign-in attempts; raw IP addresses are not stored in the Finance rate-limit table.
 - Email verification and self-service password reset are not implemented yet. Treat this as a controlled beta, use an email address you control, and do not invite the public until verification, recovery, abuse controls (e.g. Turnstile) and security review are complete.
 - Existing private-site users can link their current Finance ledger to an email/password account during registration. Finance-only accounts do not gain access to the family trip site.
+
+## Android-first client and SMS ingestion
+
+- The native app lives under android-companion and uses the Finance email/password session for one-time device registration.
+- The Worker issues a random device token once, stores only its SHA-256 hash, and derives the tenant from the paired device record on SMS ingestion. The client cannot submit an owner ID.
+- Device tokens are revocable. The Android client stores its token and the local candidate queue encrypted with Android Keystore AES-GCM.
+- The Android app uploads only structured candidates in batches of at most 50: amount in paise, debit/credit direction, masked account suffix, sanitised sender hint, parsed merchant and timestamp. Raw SMS content is never sent.
+- All SMS candidates enter finance_sms_events with needs_review status. They do not affect ledger totals until the user confirms the account and transaction type.
+- User-confirmed duplicate links are retained, and the review API supports undo. Suspected duplicates are not auto-deleted.
+- Before public release, add full audit history, account matching rules, statement reconciliation, edit workflows, broader parser tests, device-management UI, threat modelling and an independent security review.
+- Google Play SMS permission eligibility is not guaranteed. Complete the relevant Play Console declaration and review before distributing through Play.
