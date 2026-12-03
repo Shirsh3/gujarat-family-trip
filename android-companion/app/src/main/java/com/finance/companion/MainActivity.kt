@@ -1,12 +1,12 @@
 package com.finance.companion
 
-import android.Manifest
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
+import android.text.TextUtils
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.pm.PackageManager
-import android.database.Cursor
 import android.os.Bundle
-import android.provider.Telephony
 import android.text.InputType
 import android.view.Gravity
 import android.widget.ArrayAdapter
@@ -34,7 +34,6 @@ class MainActivity : Activity() {
     private lateinit var displayName: EditText
     private lateinit var email: EditText
     private lateinit var password: EditText
-    private val permissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +55,7 @@ class MainActivity : Activity() {
         scroll.addView(page)
         page.addView(TextView(this).apply { text = "Finance Manager"; textSize = 27f })
         page.addView(TextView(this).apply {
-            text = "Your accounts, transactions and SMS alerts in one private ledger."
+            text = "Your accounts, transactions and bank alerts in one private ledger."
             textSize = 15f
             setPadding(0, 8, 0, 16)
         })
@@ -79,7 +78,7 @@ class MainActivity : Activity() {
                 FinanceApi.login(this, address, secret)
                 FinanceApi.registerDevice(this)
                 scheduleSync()
-                "Phone paired. SMS candidates can now sync securely."
+                "Phone paired. Transaction notification candidates can sync after you grant access."
             }
         })
         page.addView(actionButton("Create account and pair this phone") {
@@ -109,8 +108,11 @@ class MainActivity : Activity() {
         })
         page.addView(actionButton("Add account or card") { createAccountDialog() })
         page.addView(actionButton("Add transaction") { createTransactionDialog() })
-        page.addView(actionButton("Sync detected SMS alerts now") {
-            runAsync("Syncing structured transaction candidates…") {
+        page.addView(actionButton("Sync detected transaction alerts now") {
+            if (!hasNotificationAccess()) {
+                showStatus("Grant notification access first. No notifications are processed before you grant it.")
+                requestNotificationAccess()
+            } else runAsync("Syncing structured transaction candidates…") {
                 val result = FinanceApi.syncSms(this, SmsStore.all(this))
                 "Sync complete: ${result.optInt("accepted")} new candidates, ${result.optInt("duplicates")} repeats."
             }
@@ -131,17 +133,20 @@ class MainActivity : Activity() {
         page.addView(sectionTitle("Accounts and recent transactions"))
         ledgerView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(ledgerView)
-        page.addView(sectionTitle("On-device SMS detection"))
+        page.addView(sectionTitle("Bank notification access"))
         page.addView(TextView(this).apply {
-            text = "Only parsed transaction fields are queued. Raw message bodies, OTPs, phone numbers and unrelated messages are not uploaded. New candidates remain pending review in Finance Manager; they do not automatically change your ledger."
+            text = "Finance Companion does not read your SMS inbox. To detect new bank transaction alerts, you must explicitly grant Android Notification Access. Android will show a system settings screen where you can approve or deny it. If granted, the app can technically see notification content from apps on your phone; this app only parses transaction-shaped alerts on-device. Raw notification text, OTPs and unrelated notifications are not uploaded. Parsed candidates stay pending your review."
             textSize = 14f
             setPadding(0, 4, 0, 12)
         })
-        page.addView(actionButton("Enable SMS scanning") {
-            requestPermissions(permissions, 100)
-        })
-        page.addView(actionButton("Scan recent inbox messages") {
-            if (hasPermissions()) scanInbox() else requestPermissions(permissions, 100)
+        page.addView(actionButton(if (hasNotificationAccess()) "Notification access enabled" else "Grant notification access") {
+            if (hasNotificationAccess()) showStatus("Notification access is enabled. New transaction notifications can be parsed on this phone.")
+            else AlertDialog.Builder(this)
+                .setTitle("Allow transaction notification access?")
+                .setMessage("Android will ask you to grant Notification Access in system settings. This access can expose notification content from other apps to this app. Finance Companion uses it only to look for bank transaction alerts, parses them locally, and queues structured candidates for your review. Nothing is processed until you grant access. You can revoke access anytime in Android settings.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Continue") { _, _ -> requestNotificationAccess() }
+                .show()
         })
         page.addView(sectionTitle("Detected transaction alerts"))
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -198,30 +203,14 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun hasPermissions(): Boolean =
-        permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    private fun hasNotificationAccess(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        val component = ComponentName(this, TransactionNotificationListener::class.java).flattenToString()
+        return enabled.split(":").any { it.equals(component, ignoreCase = true) }
+    }
 
-    private fun scanInbox() {
-        if (!hasPermissions()) return
-        val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
-        val cursor: Cursor? = contentResolver.query(
-            Telephony.Sms.Inbox.CONTENT_URI, projection, null, null,
-            "${Telephony.Sms.DATE} DESC LIMIT 500"
-        )
-        cursor?.use {
-            val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
-            val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
-            val dateIndex = it.getColumnIndex(Telephony.Sms.DATE)
-            while (it.moveToNext()) {
-                val parsed = SmsParser.parse(
-                    sender = it.getString(addressIndex),
-                    body = it.getString(bodyIndex).orEmpty(),
-                    timestamp = it.getLong(dateIndex)
-                )
-                if (parsed != null) SmsStore.add(this, parsed)
-            }
-        }
-        showEvents()
+    private fun requestNotificationAccess() {
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
 
