@@ -10,6 +10,7 @@ object FinanceApi {
  private const val BASE_URL="https://gujarat-family-trip.shirsh3.workers.dev"
  private const val COOKIE="finance_cookie"; private const val DEVICE_TOKEN="device_token"; private const val DEVICE_ID="device_id"
  fun hasSession(context:Context)=SecureStore.get(context,COOKIE)!=null
+ fun hasDeviceToken(context:Context)=SecureStore.get(context,DEVICE_TOKEN)!=null
  private fun request(context:Context,path:String,method:String="GET",body:JSONObject?=null,bearer:String?=null):JSONObject{
   val c=URL(BASE_URL+path).openConnection() as HttpURLConnection;c.requestMethod=method;c.connectTimeout=12000;c.readTimeout=15000;c.setRequestProperty("Accept","application/json");c.setRequestProperty("Content-Type","application/json")
   SecureStore.get(context,COOKIE)?.let{c.setRequestProperty("Cookie",it)};if(bearer!=null)c.setRequestProperty("Authorization","Bearer "+bearer)
