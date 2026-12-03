@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_listener_description">With your permission, Finance Companion checks notifications for bank transaction alerts and extracts transaction details on this device.</string>
+</resources>
