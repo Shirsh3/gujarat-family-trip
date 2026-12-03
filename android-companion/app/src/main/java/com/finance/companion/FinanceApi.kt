@@ -24,5 +24,11 @@ object FinanceApi {
  fun syncSms(context:Context,events:List<ParsedSmsTransaction>):JSONObject{val token=SecureStore.get(context,DEVICE_TOKEN)?:throw IllegalStateException("Please sign in again to sync bank alerts.");var accepted=0;var duplicates=0;events.chunked(50).forEach{batch->val a=JSONArray();batch.forEach{e->a.put(JSONObject().put("amountPaise",e.amountPaise).put("direction",e.direction).put("accountLast4",e.accountLast4?:JSONObject.NULL).put("senderHint",e.senderHint).put("merchant",e.merchant?:"").put("occurredAtMillis",e.occurredAtMillis))};val r=request(context,"/api/finance/sms/ingest","POST",JSONObject().put("events",a),token);accepted+=r.optInt("accepted");duplicates+=r.optInt("duplicates")};return JSONObject().put("ok",true).put("accepted",accepted).put("duplicates",duplicates)}
  fun createAccount(context:Context,institution:String,name:String,type:String,openingBalancePaise:Long)=request(context,"/api/finance/accounts","POST",JSONObject().put("institution",institution).put("name",name).put("accountType",type).put("openingBalancePaise",openingBalancePaise))
  fun createTransaction(context:Context,accountId:Long,amountPaise:Long,type:String,date:String,merchant:String)=request(context,"/api/finance/transactions","POST",JSONObject().put("accountId",accountId).put("amountPaise",amountPaise).put("type",type).put("date",date).put("merchant",merchant).put("source","manual"))
+ fun reviewSmsEvent(context:Context,eventId:Long,status:String,accountId:Long?=null,type:String?=null):JSONObject{
+  val body=JSONObject().put("status",status)
+  if(accountId!=null)body.put("accountId",accountId)
+  if(type!=null)body.put("transactionType",type)
+  return request(context,"/api/finance/sms/events/"+eventId+"/review","POST",body)
+ }
  fun logout(context:Context){val id=SecureStore.get(context,DEVICE_ID);if(id!=null)try{request(context,"/api/finance/devices/"+id+"/revoke","POST",JSONObject())}catch(_:Exception){};try{request(context,"/api/finance/auth/logout","POST",JSONObject())}catch(_:Exception){};SecureStore.remove(context,COOKIE);SecureStore.remove(context,DEVICE_TOKEN);SecureStore.remove(context,DEVICE_ID)}
 }
