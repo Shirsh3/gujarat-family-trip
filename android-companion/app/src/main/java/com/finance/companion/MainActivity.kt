@@ -1,429 +1,76 @@
 package com.finance.companion
 
-import android.content.ComponentName
-import android.content.Intent
-import android.provider.Settings
-import android.text.TextUtils
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import android.text.InputType
+import android.provider.Settings
 import android.view.Gravity
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.TextView
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import java.text.DateFormat
+import android.view.View
+import android.widget.*
+import androidx.work.*
+import org.json.JSONObject
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
-    private lateinit var content: LinearLayout
-    private lateinit var serverReview: LinearLayout
-    private lateinit var ledgerView: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var baseUrl: EditText
-    private lateinit var displayName: EditText
-    private lateinit var email: EditText
-    private lateinit var password: EditText
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        render()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::content.isInitialized) showEvents()
-    }
-
-    private fun render() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 36, 32, 24)
-        }
-        val scroll = ScrollView(this)
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(page)
-        page.addView(TextView(this).apply { text = "Finance Manager"; textSize = 27f })
-        page.addView(TextView(this).apply {
-            text = "Your accounts, transactions and bank alerts in one private ledger."
-            textSize = 15f
-            setPadding(0, 8, 0, 16)
-        })
-
-        page.addView(sectionTitle("Connect your Finance account"))
-        baseUrl = field("Finance API base URL (https://…)", FinanceApi.baseUrl(this))
-        displayName = field("Your name", "")
-        email = field("Email address", "")
-        email.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        password = field("Password", "")
-        password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        page.addView(actionButton("Sign in and pair this phone") {
-            FinanceApi.saveBaseUrl(this, baseUrl.text.toString())
-            val address = email.text.toString().trim()
-            val secret = password.text.toString()
-            if (address.isBlank() || secret.isBlank()) {
-                showStatus("Enter your Finance email and password.")
-            } else runAsync("Signing in and registering this phone…") {
-                FinanceApi.logout(this)
-                FinanceApi.login(this, address, secret)
-                FinanceApi.registerDevice(this)
-                scheduleSync()
-                "Phone paired. Transaction notification candidates can sync after you grant access."
-            }
-        })
-        page.addView(actionButton("Create account and pair this phone") {
-            FinanceApi.saveBaseUrl(this, baseUrl.text.toString())
-            val name = displayName.text.toString().trim()
-            val address = email.text.toString().trim()
-            val secret = password.text.toString()
-            if (name.isBlank() || address.isBlank() || secret.isBlank()) {
-                showStatus("Enter your name, email and password.")
-            } else runAsync("Creating Finance account and pairing this phone…") {
-                FinanceApi.logout(this)
-                FinanceApi.register(this, address, name, secret)
-                FinanceApi.registerDevice(this)
-                scheduleSync()
-                "Account created. This phone is paired."
-            }
-        })
-        page.addView(actionButton("Refresh account overview") {
-            FinanceApi.saveBaseUrl(this, baseUrl.text.toString())
-            runAsync("Loading your Finance ledger…") {
-                val data = FinanceApi.bootstrap(this)
-                val accounts = data.optJSONArray("accounts")?.length() ?: 0
-                val transactions = data.optJSONArray("transactions")?.length() ?: 0
-                runOnUiThread { renderServerEvents(data); renderLedger(data) }
-                "Connected. $accounts accounts · $transactions transactions."
-            }
-        })
-        page.addView(actionButton("Add account or card") { createAccountDialog() })
-        page.addView(actionButton("Add transaction") { createTransactionDialog() })
-        page.addView(actionButton("Sync detected transaction alerts now") {
-            if (!hasNotificationAccess()) {
-                showStatus("Grant notification access first. No notifications are processed before you grant it.")
-                requestNotificationAccess()
-            } else runAsync("Syncing structured transaction candidates…") {
-                val result = FinanceApi.syncSms(this, SmsStore.all(this))
-                "Sync complete: ${result.optInt("accepted")} new candidates, ${result.optInt("duplicates")} repeats."
-            }
-        })
-        page.addView(actionButton("Sign out and unpair this phone") {
-            Thread {
-                FinanceApi.logout(this)
-                runOnUiThread { showStatus("Signed out. This phone's device token was removed.") }
-            }.start()
-        })
-
-        status = TextView(this).apply {
-            text = if (FinanceApi.hasDeviceToken(this@MainActivity)) "This phone is paired." else "Not connected yet."
-            textSize = 14f
-            setPadding(0, 10, 0, 16)
-        }
-        page.addView(status)
-        page.addView(sectionTitle("Accounts and recent transactions"))
-        ledgerView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(ledgerView)
-        page.addView(sectionTitle("Bank notification access"))
-        page.addView(TextView(this).apply {
-            text = "Finance Companion does not read your SMS inbox. To detect new bank transaction alerts, you must explicitly grant Android Notification Access. Android will show a system settings screen where you can approve or deny it. If granted, the app can technically see notification content from apps on your phone; this app only parses transaction-shaped alerts on-device. Raw notification text, OTPs and unrelated notifications are not uploaded. Parsed candidates stay pending your review."
-            textSize = 14f
-            setPadding(0, 4, 0, 12)
-        })
-        page.addView(actionButton(if (hasNotificationAccess()) "Notification access enabled" else "Grant notification access") {
-            if (hasNotificationAccess()) showStatus("Notification access is enabled. New transaction notifications can be parsed on this phone.")
-            else AlertDialog.Builder(this)
-                .setTitle("Allow transaction notification access?")
-                .setMessage("Android will ask you to grant Notification Access in system settings. This access can expose notification content from other apps to this app. Finance Companion uses it only to look for bank transaction alerts, parses them locally, and queues structured candidates for your review. Nothing is processed until you grant access. You can revoke access anytime in Android settings.")
-                .setNegativeButton("Not now", null)
-                .setPositiveButton("Continue") { _, _ -> requestNotificationAccess() }
-                .show()
-        })
-        page.addView(sectionTitle("Detected transaction alerts"))
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(content)
-        page.addView(sectionTitle("Finance review inbox"))
-        serverReview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(serverReview)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        showEvents()
-    }
-
-    private fun field(hint: String, value: String): EditText = EditText(this).apply {
-        this.hint = hint
-        setText(value)
-        textSize = 15f
-        setSingleLine(true)
-        setPadding(0, 8, 0, 8)
-    }
-
-    private fun sectionTitle(value: String) = TextView(this).apply {
-        text = value
-        textSize = 19f
-        setPadding(0, 20, 0, 8)
-    }
-
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { action() }
-    }
-
-    private fun showStatus(message: String) {
-        if (::status.isInitialized) status.text = message
-    }
-
-    private fun runAsync(startMessage: String, action: () -> String) {
-        showStatus(startMessage)
-        Thread {
-            try {
-                val result = action()
-                runOnUiThread { showStatus(result) }
-            } catch (error: Exception) {
-                runOnUiThread { showStatus(error.message ?: "Request failed.") }
-            }
-        }.start()
-    }
-
-    private fun scheduleSync() {
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val work = PeriodicWorkRequestBuilder<SmsSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(constraints).build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "finance-sms-sync", ExistingPeriodicWorkPolicy.UPDATE, work
-        )
-    }
-
-    private fun hasNotificationAccess(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-        val component = ComponentName(this, TransactionNotificationListener::class.java).flattenToString()
-        return enabled.split(":").any { it.equals(component, ignoreCase = true) }
-    }
-
-    private fun requestNotificationAccess() {
-        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-
-
-    private fun renderLedger(data: org.json.JSONObject) {
-        if (!::ledgerView.isInitialized) return
-        ledgerView.removeAllViews()
-        val accounts = data.optJSONArray("accounts")
-        val transactions = data.optJSONArray("transactions")
-        if (accounts == null || accounts.length() == 0) {
-            ledgerView.addView(TextView(this).apply { text = "No accounts yet. Add a bank account, card, wallet or cash account."; textSize = 14f })
-        } else {
-            for (i in 0 until accounts.length()) {
-                val a = accounts.optJSONObject(i) ?: continue
-                ledgerView.addView(TextView(this).apply {
-                    text = a.optString("institution") + " · " + a.optString("name") + " (" + a.optString("account_type").replace("_", " ") + ")"
-                    textSize = 14f; setPadding(0, 8, 0, 8)
-                })
-            }
-        }
-        ledgerView.addView(sectionTitle("Recent activity"))
-        if (transactions == null || transactions.length() == 0) {
-            ledgerView.addView(TextView(this).apply { text = "No transactions recorded."; textSize = 14f })
-        } else {
-            for (i in 0 until minOf(transactions.length(), 15)) {
-                val t = transactions.optJSONObject(i) ?: continue
-                ledgerView.addView(TextView(this).apply {
-                    text = t.optString("transaction_date") + " · " + t.optString("merchant", "Transaction") +
-                        "\n₹" + "%.2f".format(t.optLong("amount_paise") / 100.0) + " · " +
-                        t.optString("transaction_type").replace("_", " ") + " · " + t.optString("account_name")
-                    textSize = 13f; setPadding(0, 8, 0, 8)
-                })
-            }
-        }
-    }
-
-    private fun createAccountDialog() {
-        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val institution = field("Institution or provider", "")
-        val name = field("Account nickname", "")
-        val opening = field("Opening balance in ₹", "0")
-        opening.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-        val types = arrayOf("savings", "current", "credit_card", "overdraft", "wallet", "cash", "investment")
-        val type = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types) }
-        form.addView(institution); form.addView(name); form.addView(type); form.addView(opening)
-        val dialog = AlertDialog.Builder(this).setTitle("Add account or card").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val provider = institution.text.toString().trim()
-                val nickname = name.text.toString().trim()
-                val balance = opening.text.toString().toBigDecimalOrNull()
-                if (provider.isBlank() || nickname.isBlank() || balance == null) {
-                    showStatus("Enter a provider, nickname and valid opening balance."); return@setOnClickListener
-                }
-                dialog.dismiss()
-                runAsync("Saving account…") {
-                    FinanceApi.createAccount(this, provider, nickname, type.selectedItem.toString(), balance.movePointRight(2).toLong())
-                    val fresh = FinanceApi.bootstrap(this)
-                    runOnUiThread { renderLedger(fresh); renderServerEvents(fresh) }
-                    "Account added."
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun createTransactionDialog() {
-        runAsync("Loading accounts…") {
-            val data = FinanceApi.bootstrap(this)
-            val accounts = data.optJSONArray("accounts")
-            if (accounts == null || accounts.length() == 0) throw IllegalStateException("Add an account before recording a transaction.")
-            runOnUiThread {
-                val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-                val amount = field("Amount in ₹", "")
-                amount.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                val merchant = field("Merchant or description", "")
-                val date = field("Date (YYYY-MM-DD)", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(Date()))
-                val types = arrayOf("expense", "income", "investment", "transfer_in", "transfer_out", "card_purchase", "card_payment", "refund")
-                val type = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types) }
-                val labels = (0 until accounts.length()).mapNotNull { i -> accounts.optJSONObject(i)?.let { it.optString("institution") + " · " + it.optString("name") } }
-                val account = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, labels) }
-                form.addView(amount); form.addView(type); form.addView(account); form.addView(date); form.addView(merchant)
-                val dialog = AlertDialog.Builder(this).setTitle("Add transaction").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val value = amount.text.toString().toBigDecimalOrNull()
-                        val day = date.text.toString()
-                        if (value == null || value <= java.math.BigDecimal.ZERO || !day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-                            showStatus("Enter a valid amount and date."); return@setOnClickListener
-                        }
-                        val accountId = accounts.optJSONObject(account.selectedItemPosition)?.optLong("id") ?: 0L
-                        dialog.dismiss()
-                        runAsync("Saving transaction…") {
-                            FinanceApi.createTransaction(this, accountId, value.movePointRight(2).toLong(), type.selectedItem.toString(), day, merchant.text.toString())
-                            val fresh = FinanceApi.bootstrap(this)
-                            runOnUiThread { renderLedger(fresh); renderServerEvents(fresh) }
-                            "Transaction saved."
-                        }
-                    }
-                }
-                dialog.show()
-            }
-            "Accounts loaded."
-        }
-    }
-
-    private fun renderServerEvents(data: org.json.JSONObject) {
-        if (!::serverReview.isInitialized) return
-        serverReview.removeAllViews()
-        val events = data.optJSONArray("smsEvents")
-        val accounts = data.optJSONArray("accounts")
-        val transactions = data.optJSONArray("transactions")
-        if (events == null || events.length() == 0) {
-            serverReview.addView(TextView(this).apply { text = "No pending SMS candidates."; textSize = 14f })
-            return
-        }
-        for (i in 0 until events.length()) {
-            val event = events.optJSONObject(i) ?: continue
-            val id = event.optLong("id")
-            val amount = "₹" + "%.2f".format(event.optLong("amount_paise") / 100.0)
-            val detail = event.optString("direction").uppercase() + "  " + amount + " · " +
-                event.optString("merchant", "Unknown merchant") + " · " + event.optString("transaction_date")
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 12, 0, 12) }
-            card.addView(TextView(this).apply { text = detail; textSize = 15f })
-            card.addView(TextView(this).apply {
-                val suffix = event.optString("account_last4")
-                text = event.optString("sender_hint", "UNKNOWN") + " · " +
-                    (if (suffix == "null" || suffix.isBlank()) "account unknown" else "••" + suffix) + " · Needs review"
-                textSize = 12f
-            })
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            if (event.optString("status") == "duplicate") {
-                actions.addView(actionButton("Undo duplicate") {
-                    runAsync("Restoring candidate…") {
-                        FinanceApi.reviewSms(this, id, "needs_review")
-                        val fresh = FinanceApi.bootstrap(this)
-                        runOnUiThread { renderServerEvents(fresh) }
-                        "Candidate restored for review."
-                    }
-                })
-            } else {
-                actions.addView(actionButton("Confirm") {
-                    if (accounts == null || accounts.length() == 0) {
-                        showStatus("Add an account in Finance Manager before confirming SMS alerts.")
-                    } else {
-                        val labels = (0 until accounts.length()).mapNotNull { index ->
-                            accounts.optJSONObject(index)?.let { it.optString("institution") + " · " + it.optString("name") }
-                        }.toTypedArray()
-                        AlertDialog.Builder(this).setTitle("Choose the account").setItems(labels) { _, which ->
-                            val accountId = accounts.optJSONObject(which)?.optLong("id") ?: return@setItems
-                            runAsync("Confirming transaction…") {
-                                FinanceApi.reviewSms(this, id, "confirmed", accountId)
-                                val fresh = FinanceApi.bootstrap(this)
-                                runOnUiThread { renderServerEvents(fresh) }
-                                "SMS candidate added to your ledger."
-                            }
-                        }.setNegativeButton("Cancel", null).show()
-                    }
-                })
-                actions.addView(actionButton("Duplicate") {
-                    if (transactions == null || transactions.length() == 0) {
-                        showStatus("There are no ledger transactions to match against.")
-                    } else {
-                        val labels = (0 until transactions.length()).mapNotNull { index ->
-                            transactions.optJSONObject(index)?.let { row ->
-                                "#" + row.optLong("id") + " · ₹" + "%.2f".format(row.optLong("amount_paise") / 100.0) + " · " + row.optString("transaction_date")
-                            }
-                        }.toTypedArray()
-                        AlertDialog.Builder(this).setTitle("Select the original transaction").setItems(labels) { _, which ->
-                            val transactionId = transactions.optJSONObject(which)?.optLong("id") ?: return@setItems
-                            runAsync("Marking duplicate…") {
-                                FinanceApi.reviewSms(this, id, "duplicate", transactionId = transactionId)
-                                val fresh = FinanceApi.bootstrap(this)
-                                runOnUiThread { renderServerEvents(fresh) }
-                                "Duplicate linked. You can undo this decision."
-                            }
-                        }.setNegativeButton("Cancel", null).show()
-                    }
-                })
-                actions.addView(actionButton("Ignore") {
-                    runAsync("Ignoring candidate…") {
-                        FinanceApi.reviewSms(this, id, "ignored")
-                        val fresh = FinanceApi.bootstrap(this)
-                        runOnUiThread { renderServerEvents(fresh) }
-                        "Candidate ignored."
-                    }
-                })
-            }
-            card.addView(actions)
-            serverReview.addView(card)
-            serverReview.addView(TextView(this).apply { text = "────────────────────────"; gravity = Gravity.CENTER })
-        }
-    }
-
-    private fun showEvents() {
-        if (!::content.isInitialized) return
-        content.removeAllViews()
-        val events = SmsStore.all(this)
-        if (events.isEmpty()) {
-            content.addView(TextView(this).apply { text = "No transaction alerts detected yet."; textSize = 14f })
-            return
-        }
-        events.forEach { event ->
-            content.addView(TextView(this).apply {
-                val amount = "₹" + "%.2f".format(event.amountPaise / 100.0)
-                val account = event.accountLast4?.let { " · ••$it" } ?: ""
-                val merchant = event.merchant?.let { " · $it" } ?: ""
-                val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.occurredAtMillis))
-                text = "${event.direction.uppercase()}  $amount$account$merchant\n${event.senderHint} · $date · ${event.confidence} confidence"
-                textSize = 14f
-                setPadding(0, 12, 0, 12)
-            })
-            content.addView(TextView(this).apply { text = "────────────────────────"; gravity = Gravity.CENTER })
-        }
-    }
+ private val green=Color.rgb(24,112,91); private val ink=Color.rgb(30,42,39); private val muted=Color.rgb(112,124,120); private val paper=Color.rgb(247,249,248)
+ private lateinit var page:LinearLayout; private lateinit var status:TextView
+ private var data=JSONObject(); private var tab="Home"
+ private fun txt(s:String,n:Float=15f,c:Int=ink,b:Boolean=false)=TextView(this).apply{text=s;textSize=n;setTextColor(c);if(b)setTypeface(typeface,1)}
+ private fun btn(s:String,fn:()->Unit,primary:Boolean=false)=TextView(this).apply{text=s;textSize=14f;gravity=Gravity.CENTER;setTextColor(if(primary)Color.WHITE else green);setBackgroundColor(if(primary)green else Color.TRANSPARENT);setPadding(16,14,16,14);setTypeface(typeface,1);setOnClickListener{fn()}}
+ private fun input(h:String,t:Int=android.text.InputType.TYPE_CLASS_TEXT)=EditText(this).apply{hint=h;inputType=t;setSingleLine(true);textSize=15f}
+ private fun money(p:Long)=java.text.NumberFormat.getCurrencyInstance(Locale("en","IN")).format(p/100.0)
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=paper;window.navigationBarColor=paper;window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;if(FinanceApi.hasSession(this))refresh() else auth()}
+ private fun auth(){
+  val root=LinearLayout(this).apply{orientation=1;setPadding(26,55,26,24);setBackgroundColor(paper)}
+  root.addView(txt("₹ Finance Manager",28f,green,true));root.addView(txt("Your money, clearly.",22f,ink,true).apply{setPadding(0,28,0,5)});root.addView(txt("A simple place for your accounts, income and spending.",14f,muted))
+  val name=input("Your name");val email=input("Email address",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);val pass=input("Password",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+  root.addView(name);root.addView(email);root.addView(pass);status=txt("",13f,muted);root.addView(status)
+  root.addView(btn("SIGN IN",{val e=email.text.toString().trim();val p=pass.text.toString();if(e.isBlank()||p.isBlank()){status.text="Enter your email and password.";return@btn};async("Signing in…"){FinanceApi.login(this,e,p);FinanceApi.registerDevice(this);schedule();runOnUiThread{refresh()};"Welcome back"}},true))
+  root.addView(btn("CREATE ACCOUNT",{val n=name.text.toString().trim();val e=email.text.toString().trim();val p=pass.text.toString();if(n.isBlank()||e.isBlank()||p.isBlank()){status.text="Enter your name, email and password.";return@btn};async("Creating account…"){FinanceApi.register(this,e,n,p);FinanceApi.registerDevice(this);schedule();runOnUiThread{refresh()};"Account created"}))
+  setContentView(root)
+ }
+ private fun refresh(){async("Loading your accounts…"){data=FinanceApi.bootstrap(this);runOnUiThread{mainUI()};"Updated"}}
+ private fun mainUI(){
+  val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper)}
+  val scroll=ScrollView(this);page=LinearLayout(this).apply{orientation=1;setPadding(18,20,18,18)};scroll.addView(page)
+  val head=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};head.addView(txt("₹ Finance Manager",22f,green,true),LinearLayout.LayoutParams(0,-2,1f));head.addView(btn("↻",{refresh()}));page.addView(head)
+  status=txt("",12f,muted);page.addView(status)
+  when(tab){"Home"->home();"Transactions"->transactions();"Reports"->reports();else->more()}
+  root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  val nav=LinearLayout(this).apply{orientation=0;setBackgroundColor(Color.WHITE);elevation=8f}
+  listOf("Home","Transactions","Reports","More").forEach{nav.addView(btn(it,{tab=it;mainUI()},tab==it),LinearLayout.LayoutParams(0,58,1f))}
+  root.addView(nav);setContentView(root)
+ }
+ private fun card()=LinearLayout(this).apply{orientation=1;setPadding(16,14,16,14);setBackgroundColor(Color.WHITE);elevation=2f;val lp=LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,8,0,8);layoutParams=lp}
+ private fun section(s:String){page.addView(txt(s,18f,ink,true).apply{setPadding(0,18,0,4)})}
+ private fun home(){
+  val a=data.optJSONArray("accounts");val tx=data.optJSONArray("transactions");var income=0L;var expense=0L;val month=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
+  if(tx!=null)for(i in 0 until tx.length()){val t=tx.optJSONObject(i)?:continue;if(!t.optString("transaction_date").startsWith(month))continue;when(t.optString("transaction_type")){"income"->income+=t.optLong("amount_paise");"expense","card_purchase"->expense+=t.optLong("amount_paise")}}
+  val balance=if(a==null)0L else (0 until a.length()).sumOf{a.optJSONObject(it)?.optLong("opening_balance_paise")?:0L}
+  page.addView(card().apply{setBackgroundColor(green);addView(txt("TOTAL ACCOUNT BALANCE",12f,Color.WHITE));addView(txt(money(balance),29f,Color.WHITE,true).apply{setPadding(0,8,0,12)});val r=LinearLayout(this@MainActivity).apply{orientation=0};r.addView(LinearLayout(this@MainActivity).apply{orientation=1;addView(txt("INCOME THIS MONTH",11f,Color.WHITE));addView(txt(money(income),17f,Color.WHITE,true))},LinearLayout.LayoutParams(0,-2,1f));r.addView(LinearLayout(this@MainActivity).apply{orientation=1;addView(txt("SPENT THIS MONTH",11f,Color.WHITE));addView(txt(money(expense),17f,Color.WHITE,true))},LinearLayout.LayoutParams(0,-2,1f));addView(r)})
+  val actions=LinearLayout(this).apply{orientation=0};actions.addView(btn("+ INCOME",{txnDialog("income")},true),LinearLayout.LayoutParams(0,-2,1f));actions.addView(btn("+ EXPENSE",{txnDialog("expense")},true),LinearLayout.LayoutParams(0,-2,1f));page.addView(actions)
+  section("My accounts")
+  if(a==null||a.length()==0)page.addView(card().apply{addView(txt("No accounts added",16f,ink,true));addView(txt("Add a bank account, card or cash wallet to get started.",13f,muted));addView(btn("ADD ACCOUNT",{accountDialog()},true)})
+  else for(i in 0 until a.length()){val x=a.optJSONObject(i)?:continue;page.addView(card().apply{addView(txt(x.optString("institution"),12f,muted));addView(txt(x.optString("name"),16f,ink,true));addView(txt(x.optString("account_type").replace("_"," "),12f,muted))})}
+  section("Recent transactions")
+  if(tx==null||tx.length()==0)page.addView(card().apply{addView(txt("No transactions yet",15f,ink,true));addView(txt("Your money activity will appear here.",13f,muted))}) else for(i in 0 until minOf(8,tx.length()))row(tx.optJSONObject(i))
+  page.addView(btn("VIEW ALL TRANSACTIONS",{tab="Transactions";mainUI()}))
+ }
+ private fun row(t:JSONObject?){if(t==null)return;val kind=t.optString("transaction_type");val positive=kind in listOf("income","refund","transfer_in");page.addView(card().apply{val r=LinearLayout(this@MainActivity).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL};r.addView(LinearLayout(this@MainActivity).apply{orientation=1;addView(txt(t.optString("merchant").ifBlank{kind.replace("_"," ")},15f,ink,true));addView(txt(t.optString("transaction_date")+" · "+t.optString("account_name"),12f,muted))},LinearLayout.LayoutParams(0,-2,1f));r.addView(txt((if(positive)"+" else "−")+money(t.optLong("amount_paise")),15f,if(positive)green else ink,true));addView(r)})}
+ private fun transactions(){page.addView(btn("+ ADD TRANSACTION",{txnDialog(null)},true));section("All transactions");val tx=data.optJSONArray("transactions");if(tx==null||tx.length()==0)page.addView(txt("No transactions recorded yet.",14f,muted))else for(i in 0 until tx.length())row(tx.optJSONObject(i))}
+ private fun reports(){section("This month's summary");val tx=data.optJSONArray("transactions");var inc=0L;var exp=0L;var inv=0L;val m=SimpleDateFormat("yyyy-MM",Locale.US).format(Date());if(tx!=null)for(i in 0 until tx.length()){val t=tx.optJSONObject(i)?:continue;if(!t.optString("transaction_date").startsWith(m))continue;when(t.optString("transaction_type")){"income"->inc+=t.optLong("amount_paise");"expense","card_purchase"->exp+=t.optLong("amount_paise");"investment"->inv+=t.optLong("amount_paise")}};listOf("Income" to inc,"Expenses" to exp,"Investments" to inv).forEach{(k,v)->page.addView(card().apply{addView(txt(k,13f,muted));addView(txt(money(v),24f,ink,true))})}}
+ private fun more(){section("Settings");page.addView(card().apply{addView(txt("Bank transaction alerts",16f,ink,true));addView(txt("Optional. With your permission, Finance Manager checks notifications for bank transaction alerts. It parses them on your phone; raw notification text and OTPs are not uploaded. Detected transactions wait for your review.",13f,muted));addView(btn(if(hasAccess())"ACCESS ENABLED" else "ENABLE NOTIFICATION ACCESS",{permission()},true));addView(btn("SYNC DETECTED ALERTS",{sync()}))});page.addView(card().apply{addView(txt("Account",16f,ink,true));addView(btn("SIGN OUT",{async("Signing out…"){FinanceApi.logout(this);runOnUiThread{auth()};"Signed out"}}))})}
+ private fun hasAccess():Boolean{val s=Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty();val c=ComponentName(this,TransactionNotificationListener::class.java).flattenToString();return s.split(":").any{it.equals(c,true)}}
+ private fun permission(){if(hasAccess())return;AlertDialog.Builder(this).setTitle("Allow bank alert detection?").setMessage("Android will let Finance Manager see notification content from apps on this phone. We use it only to find bank transaction alerts and parse them on-device. Raw text, OTPs and unrelated notifications are not uploaded. You can revoke access anytime.").setNegativeButton("Not now",null).setPositiveButton("Continue"){_,_->startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.show()}
+ private fun accountDialog(){val box=LinearLayout(this).apply{orientation=1;setPadding(20,8,20,0)};val bank=input("Bank or provider");val name=input("Account nickname");val bal=input("Opening balance ₹",android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);val kinds=arrayOf("savings","current","credit_card","overdraft","wallet","cash","investment");val type=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,kinds)};box.addView(bank);box.addView(name);box.addView(type);box.addView(bal);AlertDialog.Builder(this).setTitle("Add account").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val v=bal.text.toString().toBigDecimalOrNull()?:java.math.BigDecimal.ZERO;async("Saving…"){FinanceApi.createAccount(this,bank.text.toString(),name.text.toString(),type.selectedItem.toString(),v.movePointRight(2).toLong());data=FinanceApi.bootstrap(this);runOnUiThread{mainUI()};"Account saved"}}.show()}
+ private fun txnDialog(default:String?){val a=data.optJSONArray("accounts");if(a==null||a.length()==0){AlertDialog.Builder(this).setMessage("Add an account first.").setPositiveButton("Add account"){_,_->accountDialog()}.setNegativeButton("Cancel",null).show();return};val box=LinearLayout(this).apply{orientation=1;setPadding(20,8,20,0)};val amount=input("Amount ₹",android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);val desc=input("Merchant or description");val date=input("Date YYYY-MM-DD").apply{setText(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))};val kinds=if(default==null)arrayOf("expense","income","investment","transfer_in","transfer_out","card_purchase","card_payment","refund")else arrayOf(default);val type=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,kinds)};val labels=(0 until a.length()).map{a.optJSONObject(it)?.let{x->x.optString("institution")+" · "+x.optString("name")}?:""};val account=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,labels)};box.addView(amount);box.addView(type);box.addView(account);box.addView(date);box.addView(desc);AlertDialog.Builder(this).setTitle("Add transaction").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val v=amount.text.toString().toBigDecimalOrNull();if(v==null||v<=java.math.BigDecimal.ZERO){status.text="Enter a valid amount.";return@setPositiveButton};val id=a.optJSONObject(account.selectedItemPosition)?.optLong("id")?:0L;async("Saving transaction…"){FinanceApi.createTransaction(this,id,v.movePointRight(2).toLong(),type.selectedItem.toString(),date.text.toString(),desc.text.toString());data=FinanceApi.bootstrap(this);runOnUiThread{mainUI()};"Saved"}}.show()}
+ private fun sync(){if(!hasAccess()){permission();return};async("Syncing bank alerts…"){val r=FinanceApi.syncSms(this,SmsStore.all(this));"Synced ${r.optInt("accepted")} new alerts."}}
+ private fun schedule(){val c=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val w=PeriodicWorkRequestBuilder<SmsSyncWorker>(15,TimeUnit.MINUTES).setConstraints(c).build();WorkManager.getInstance(this).enqueueUniquePeriodicWork("finance-alert-sync",ExistingPeriodicWorkPolicy.UPDATE,w)}
+ private fun async(msg:String,fn:()->String){if(::status.isInitialized)status.text=msg;Thread{try{val out=fn();runOnUiThread{if(::status.isInitialized)status.text=out}}catch(e:Exception){runOnUiThread{if(::status.isInitialized)status.text=e.message?:"Something went wrong."}}}.start()}
 }
