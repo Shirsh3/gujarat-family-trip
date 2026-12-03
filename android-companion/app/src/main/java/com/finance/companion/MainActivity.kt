@@ -158,7 +158,7 @@ class MainActivity : Activity() {
         this.hint = hint
         setText(value)
         textSize = 15f
-        singleLine = true
+        setSingleLine(true)
         setPadding(0, 8, 0, 8)
     }
 
