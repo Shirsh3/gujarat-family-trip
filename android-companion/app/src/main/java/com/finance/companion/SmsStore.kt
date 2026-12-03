@@ -9,10 +9,26 @@ object SmsStore {
     private const val KEY_EVENTS = "events"
     private const val MAX_EVENTS = 300
 
+    private fun read(context: Context): JSONArray {
+        val encrypted = SecureStore.get(context, KEY_EVENTS)
+        if (encrypted != null) return JSONArray(encrypted)
+        // One-time migration from the earlier unencrypted queue.
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val legacy = prefs.getString(KEY_EVENTS, null)
+        if (legacy != null) {
+            SecureStore.put(context, KEY_EVENTS, legacy)
+            prefs.edit().remove(KEY_EVENTS).apply()
+            return JSONArray(legacy)
+        }
+        return JSONArray()
+    }
+    private fun write(context: Context, events: JSONArray) {
+        SecureStore.put(context, KEY_EVENTS, events.toString())
+    }
+
     @Synchronized
     fun add(context: Context, event: ParsedSmsTransaction) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val existing = JSONArray(prefs.getString(KEY_EVENTS, "[]"))
+        val existing = read(context)
         val fingerprint = listOf(event.senderHint, event.amountPaise, event.direction, event.accountLast4.orEmpty(), event.occurredAtMillis).joinToString("|")
         for (i in 0 until existing.length()) {
             val old = existing.optJSONObject(i) ?: continue
@@ -31,12 +47,11 @@ object SmsStore {
         val next = JSONArray()
         next.put(row)
         for (i in 0 until minOf(existing.length(), MAX_EVENTS - 1)) next.put(existing.getJSONObject(i))
-        prefs.edit().putString(KEY_EVENTS, next.toString()).apply()
+        write(context, next)
     }
 
     fun all(context: Context): List<ParsedSmsTransaction> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_EVENTS, "[]")
-        val array = JSONArray(raw)
+        val array = read(context)
         return (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             ParsedSmsTransaction(
