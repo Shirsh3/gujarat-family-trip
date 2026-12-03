@@ -32,7 +32,7 @@ class MainActivity : Activity() {
   val name=input("Your name");val email=input("Email address",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);val pass=input("Password",android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
   root.addView(name);root.addView(email);root.addView(pass);status=txt("",13f,muted);root.addView(status)
   root.addView(btn("SIGN IN",{val e=email.text.toString().trim();val p=pass.text.toString();if(e.isBlank()||p.isBlank()){status.text="Enter your email and password.";return@btn};async("Signing in…"){FinanceApi.login(this,e,p);FinanceApi.registerDevice(this);schedule();runOnUiThread{refresh()};"Welcome back"}},true))
-  root.addView(btn("CREATE ACCOUNT",{val n=name.text.toString().trim();val e=email.text.toString().trim();val p=pass.text.toString();if(n.isBlank()||e.isBlank()||p.isBlank()){status.text="Enter your name, email and password.";return@btn};async("Creating account…"){FinanceApi.register(this,e,n,p);FinanceApi.registerDevice(this);schedule();runOnUiThread{refresh()};"Account created"}))
+  root.addView(btn("CREATE ACCOUNT",{val n=name.text.toString().trim();val e=email.text.toString().trim();val p=pass.text.toString();if(n.isBlank()||e.isBlank()||p.isBlank()){status.text="Enter your name, email and password.";return@btn};async("Creating account…"){FinanceApi.register(this,e,n,p);FinanceApi.registerDevice(this);schedule();runOnUiThread{refresh()};"Account created"}}))
   setContentView(root)
  }
  private fun refresh(){async("Loading your accounts…"){data=FinanceApi.bootstrap(this);runOnUiThread{mainUI()};"Updated"}}
