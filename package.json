@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check worker.js && node --check diary/app.js && npm test"
+    "check": "node --check worker.js && node --check diary-worker.js && node --check diary/app.js && node --check diary/sw.js && npm test"
   },
   "devDependencies": {
     "jsdom": "^25.0.1"
