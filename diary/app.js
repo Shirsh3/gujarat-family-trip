@@ -230,6 +230,7 @@ async function chooseExistingFile() {
   if (!checkFileApi()) throw new Error("This browser does not support direct file access. Please use an up-to-date version of Chrome on Android.");
   const [handle] = await window.showOpenFilePicker({
     multiple: false,
+    mode: "readwrite",
     types: [{ description: "Encrypted diary file", accept: { "application/octet-stream": [".diary", ".json"] } }]
   });
   const record = await readEncryptedFile(handle);
