@@ -89,7 +89,11 @@ function validateEnvelope(record) {
   }
 }
 async function decryptEntries(key, record) {
-  validateEnvelope(record);
+  const legacyV1 = !record?.format && record?.version === 1
+    && record?.kdf === "PBKDF2-SHA-256" && record?.iterations === KDF_ITERATIONS
+    && typeof record?.salt === "string" && typeof record?.iv === "string"
+    && typeof record?.ciphertext === "string";
+  if (!legacyV1) validateEnvelope(record);
   const plaintext = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: fromBase64(record.iv) },
     key,
@@ -411,7 +415,10 @@ entryForm.addEventListener("submit", async (event) => {
   } catch (error) {
     entries.shift();
     saveStatus.textContent = error.message || "Could not save your entry.";
-    if (error.code === "FILE_PERMISSION_REQUIRED") reconnectButton.classList.remove("hidden");
+    if (error.code === "FILE_PERMISSION_REQUIRED") {
+      lockDiary();
+      reconnectButton.classList.remove("hidden");
+    }
   } finally {
     button.disabled = false;
   }
@@ -451,7 +458,10 @@ $("delete-entry").addEventListener("click", async () => {
   } catch (error) {
     entries = previous;
     alert(error.message || "Could not delete this entry.");
-    if (error.code === "FILE_PERMISSION_REQUIRED") reconnectButton.classList.remove("hidden");
+    if (error.code === "FILE_PERMISSION_REQUIRED") {
+      lockDiary();
+      reconnectButton.classList.remove("hidden");
+    }
   }
 });
 function lockDiary() {
@@ -464,6 +474,11 @@ function lockDiary() {
   saveStatus.textContent = "";
   entriesList.replaceChildren();
   passphraseInput.focus();
+  if (fileHandle) {
+    fileHandle.queryPermission({ mode: "readwrite" }).then((permission) => {
+      reconnectButton.classList.toggle("hidden", permission === "granted");
+    }).catch(() => reconnectButton.classList.remove("hidden"));
+  }
 }
 $("lock-button").addEventListener("click", lockDiary);
 document.addEventListener("visibilitychange", () => {
