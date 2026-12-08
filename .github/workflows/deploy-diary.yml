@@ -7,6 +7,9 @@ on:
       - "diary/**"
       - "diary-worker.js"
       - "wrangler.diary.jsonc"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/deploy-diary.yml"
   workflow_dispatch:
 
