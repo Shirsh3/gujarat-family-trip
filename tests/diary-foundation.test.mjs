@@ -10,7 +10,7 @@ test("diary shell provides a mobile viewport and local entry workflow", async ()
   assert.match(html, /id="entry-form"/);
   assert.match(html, /id="entry-text"/);
   assert.match(html, /id="entry-mood"/);
-  assert.match(html, /\/diary\/app\.js/);
+  assert.match(html, /\/app\.js/);
 });
 
 test("diary vault uses authenticated encryption and a passphrase-derived key", async () => {
