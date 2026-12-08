@@ -218,6 +218,7 @@ async function chooseNewFile() {
     suggestedName: "my-diary.diary",
     types: [{ description: "Encrypted diary file", accept: { "application/octet-stream": [".diary"] } }]
   });
+  if ((await handle.getFile()).size > 0) throw new Error("That file already contains data. Choose Open existing diary file instead.");
   fileHandle = handle;
   vaultRecord = null;
   isLegacyMigration = false;
@@ -331,6 +332,7 @@ migrateButton.addEventListener("click", async () => {
       suggestedName: "my-diary.diary",
       types: [{ description: "Encrypted diary file", accept: { "application/octet-stream": [".diary"] } }]
     });
+    if ((await handle.getFile()).size > 0) throw new Error("Choose a new empty file for migration; an existing file will not be overwritten.");
     fileHandle = handle;
     vaultRecord = legacy;
     isLegacyMigration = true;
