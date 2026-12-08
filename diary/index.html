@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4ef">
+  <meta name="description" content="A private, encrypted personal diary stored in a file on your device.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>My Diary</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="My Diary home"><span class="brand-mark">✳</span><span>my diary</span></a>
+      <span class="privacy-chip"><span class="privacy-dot"></span> Phone-file storage</span>
+    </header>
+    <section id="gate" class="gate-card" aria-labelledby="gate-title">
+      <div class="eyebrow">A private space for you</div>
+      <h1 id="gate-title">Your thoughts,<br><em>your space.</em></h1>
+      <p id="gate-copy" class="muted">Create an encrypted diary file in your phone's Documents folder. Your entries will be saved directly to that file.</p>
+      <div class="file-actions">
+        <button class="primary-button" type="button" id="create-file-button">Create diary file</button>
+        <button class="secondary-button" type="button" id="open-file-button">Open existing diary file</button>
+        <button class="secondary-button hidden" type="button" id="reconnect-file-button">Reconnect saved diary file</button>
+        <button class="text-button hidden" type="button" id="migrate-button">Move my older browser vault into a phone file</button>
+        <p id="file-status" class="status" role="status">Choose a location in Documents when creating your diary file.</p>
+      </div>
+      <form id="unlock-form" class="stack hidden">
+        <label for="passphrase">Vault passphrase</label>
+        <input id="passphrase" type="password" autocomplete="current-password" minlength="10" required placeholder="At least 10 characters">
+        <p id="confirm-wrap" class="hidden">
+          <label for="confirm-passphrase">Confirm passphrase</label>
+          <input id="confirm-passphrase" type="password" autocomplete="new-password" minlength="10" placeholder="Enter it again">
+        </p>
+        <button class="primary-button" type="submit" id="unlock-button">Unlock my diary file</button>
+        <p id="gate-error" class="error" role="alert"></p>
+      </form>
+      <div class="privacy-note"><span>🔒</span><p><strong>Your file stays on your phone.</strong> Entries are encrypted before being written to the file you choose. The browser stores only a file permission reference, not diary entries. Keep a separate copy of the encrypted file somewhere safe if you want a backup.</p></div>
+    </section>
+    <section id="diary" class="diary-view hidden">
+      <div class="welcome-row">
+        <div><div class="eyebrow" id="today-label"></div><h1>Your journal<span class="period">.</span></h1><p class="muted">A little space to pause and put things into words.</p></div>
+        <button id="lock-button" class="quiet-button" type="button">Lock <span aria-hidden="true">↗</span></button>
+      </div>
+      <section class="composer card">
+        <div class="composer-heading"><div><div class="eyebrow">A moment to remember</div><h2>What’s on your mind?</h2></div><span class="sparkle" aria-hidden="true">✳</span></div>
+        <form id="entry-form" class="stack">
+          <label class="sr-only" for="entry-text">Write your thoughts</label>
+          <textarea id="entry-text" rows="6" maxlength="12000" placeholder="Start anywhere. It doesn't have to be perfect…" required></textarea>
+          <div class="entry-tools">
+            <div class="mood-control"><label for="entry-mood">Today I feel</label><select id="entry-mood"><option value="">Choose a mood</option><option>Calm</option><option>Happy</option><option>Grateful</option><option>Hopeful</option><option>Focused</option><option>Excited</option><option>Tired</option><option>Anxious</option><option>Sad</option><option>Frustrated</option><option>Overwhelmed</option><option>Unsure</option></select></div>
+            <button class="primary-button save-button" type="submit">Save entry <span aria-hidden="true">↗</span></button>
+          </div>
+          <p id="save-status" class="status" role="status"></p>
+        </form>
+        <div class="voice-note"><span aria-hidden="true">🎙</span><span><strong>Voice journaling is coming next.</strong> We’ll add transcription only after verifying where the audio is processed.</span></div>
+      </section>
+      <section class="entries-section">
+        <div class="section-heading"><div><div class="eyebrow">Your private collection</div><h2>Past entries</h2></div><span id="entry-count" class="count-pill">0 entries</span></div>
+        <div id="entries-list" class="entries-list"></div>
+        <div id="empty-state" class="empty-state"><span>✎</span><h3>Your story starts here.</h3><p>Your saved thoughts will appear here, encrypted in your phone file.</p></div>
+      </section>
+    </section>
+    <footer><span>Made for your thoughts.</span><span>Encrypted phone file · V2</span></footer>
+  </main>
+  <dialog id="entry-dialog" class="entry-dialog">
+    <form method="dialog" class="dialog-inner">
+      <button class="dialog-close" aria-label="Close">×</button>
+      <div class="eyebrow" id="dialog-date"></div>
+      <h2 id="dialog-title">Your entry</h2>
+      <p id="dialog-mood" class="dialog-mood"></p>
+      <p id="dialog-content" class="dialog-content"></p>
+      <button id="delete-entry" class="danger-button" type="button">Delete this entry</button>
+    </form>
+  </dialog>
+</body>
+</html>

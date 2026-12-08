@@ -201,8 +201,11 @@ export default {
    const user=await currentUser(request,env);return user?json({authenticated:true,user:{username:user.username,displayName:user.display_name,role:user.role}}):json({authenticated:false},401);
   }
 
+  // The diary shell is public, but its contents are encrypted locally and require the user's vault passphrase.
+  // Keep this allowlist narrowly scoped to /diary and its static assets; all trip routes retain their existing login.
+  const isDiaryPath = url.pathname === "/diary" || url.pathname.startsWith("/diary/");
   const publicPaths = new Set(["/login","/login.html","/api/health","/api/auth/login","/api/auth/logout","/api/auth/me"]);
-  if(!publicPaths.has(url.pathname)){
+  if(!publicPaths.has(url.pathname) && !isDiaryPath){
    if(!env.DB||!env.SESSION_SECRET)return url.pathname.startsWith("/api/")?json({error:"Private site login is not configured."},503):new Response("Site setup in progress", {status:503});
    const user=await currentUser(request,env);
    if(!user)return url.pathname.startsWith("/api/")?json({error:"Please sign in to continue."},401):new Response("Sign in required", {status:302,headers:{Location:"/login.html?next="+encodeURIComponent(url.pathname+url.search),"Cache-Control":"no-store"}});
@@ -300,6 +303,18 @@ export default {
     return json({reply,mode:thinkHarder?"deep":"quick"});
    }
    catch(e){return json({error:e.message||"Assistant temporarily unavailable. Please retry.",retryable:true},503)}
+  }
+  if(url.pathname==="/diary")return Response.redirect(new URL("/diary/",url),308);
+  if(isDiaryPath){
+   const assetResponse=await env.ASSETS.fetch(request);
+   const headers=new Headers(assetResponse.headers);
+   headers.set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+   headers.set("X-Content-Type-Options","nosniff");
+   headers.set("Referrer-Policy","no-referrer");
+   headers.set("X-Frame-Options","DENY");
+   headers.set("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
+   headers.set("Cache-Control","no-store");
+   return new Response(assetResponse.body,{status:assetResponse.status,statusText:assetResponse.statusText,headers});
   }
   return env.ASSETS.fetch(request);
  }
