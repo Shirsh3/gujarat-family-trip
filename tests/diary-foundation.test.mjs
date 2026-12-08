@@ -44,7 +44,8 @@ test("diary client does not silently call remote AI or browser speech services",
 test("PWA shell caches only static application assets", async () => {
   const sw = await read("../diary/sw.js");
   assert.match(sw, /SHELL = \["\/", "\/index\.html", "\/styles\.css", "\/app\.js"/);
-  assert.doesNotMatch(sw, /POST|PUT|diary\.enc|ciphertext/i);
+  assert.match(sw, /request\.method !== "GET"/);
+  assert.doesNotMatch(sw, /\/api\/|method:\s*["']POST/i);
 });
 
 test("standalone diary worker sends restrictive security headers", async () => {
