@@ -1,40 +1,26 @@
-# My Diary — V1 foundation
+# My Diary — encrypted phone-file foundation
 
-A separate, mobile-first diary application within the Gujarat Family Trip repository. The diary is designed as a local-first application; it does not use the trip application's D1 database.
+The diary is a PWA whose primary data store is a user-selected encrypted file on the device. On Android, use current Chrome (File System Access API is available from Chrome 132).
 
-## Current implementation
+## Storage design
 
-- Separate route: `/diary/`
-- Encrypted local vault stored in IndexedDB
-- AES-256-GCM authenticated encryption
-- PBKDF2-SHA-256 passphrase-derived key (310,000 iterations)
-- Random 16-byte salt and fresh 12-byte IV per save
-- Create, unlock, lock, read and delete diary entries
-- Optional mood per entry
-- No diary plaintext, passphrase or encryption key is sent to a server
-- No third-party analytics, fonts, scripts or image dependencies
+- Diary entries are serialized and encrypted in memory with AES-256-GCM before writing to the selected `.diary` file.
+- The file is chosen by the user, ideally in Android Documents.
+- PBKDF2-SHA-256 with 310,000 iterations derives the encryption key from the user's passphrase; a random 16-byte salt and fresh 12-byte IV are used.
+- IndexedDB stores only a structured-clone FileSystemFileHandle reference. It does not store diary text, ciphertext, recordings or attachments.
+- The PWA shell is cached by a service worker. Diary content is not cached by the service worker.
+- The old IndexedDB vault can be explicitly migrated into a newly selected encrypted file. The legacy record is deleted only after the encrypted file write succeeds.
 
-## Current limitations
+## Permission and recovery behavior
 
-- This is the first foundation milestone, not the complete diary product.
-- Voice recording/transcription, biometric unlock, AI analysis and Google Drive backup are not implemented yet.
-- Browser biometric unlock needs a compatible WebAuthn/passkey PRF implementation and a tested recovery flow.
-- Voice transcription must be verified as local before enabling microphone capture. Browser speech recognition may send audio to a remote service, so it is intentionally not used here.
-- Clearing browser data or losing the device can permanently remove the vault. Keep the passphrase safe. Google Drive backup is planned for a later version.
-- The vault protects stored data at rest. It cannot protect against a compromised device, malicious browser extensions, or malicious JavaScript served to the page.
+Chrome may require the user to reconnect the file after reopening the PWA. Use the reconnect button or select the file again. If the file is moved or deleted, select its new location. Keep a separate copy of the encrypted file if you want a backup; this version does not upload data anywhere.
 
-## Run locally
+## Security boundaries
 
-Serve the repository root over HTTPS (or localhost), then open `/diary/`. Web Crypto and IndexedDB require a secure context in supported browsers.
+The server delivers the PWA shell only. It does not receive diary entries or keys during normal operation. A compromised device, malicious extension, or malicious JavaScript update could still expose data after unlock. The selected file is encrypted at rest, but anyone with the passphrase and file can decrypt it.
 
-## Encryption format
+## Current scope
 
-The IndexedDB record contains only:
-- format version and KDF identifier
-- PBKDF2 iteration count
-- random salt
-- AES-GCM IV
-- encrypted JSON payload
-- update timestamp
+Implemented: create/open/reconnect encrypted file, unlock/lock, create/read/delete entries, mood tags, offline shell cache, explicit migration from the old browser vault.
 
-The passphrase and derived key are never persisted. Each save uses a new random IV. AES-GCM authentication detects incorrect passphrases and ciphertext tampering.
+Not yet implemented: voice recording/transcription, edit-entry flow, native biometric unlock, local AI, encrypted attachment support, automated backup/restore.
