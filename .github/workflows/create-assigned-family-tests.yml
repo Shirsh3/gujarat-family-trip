@@ -30,7 +30,7 @@ jobs:
           echo "project_id=$project_id" >> "$GITHUB_OUTPUT"
           echo "shirsh_id=$shirsh_id" >> "$GITHUB_OUTPUT"
           echo "jaanu_id=$jaanu_id" >> "$GITHUB_OUTPUT"
-          echo "Resolved project and collaborators."
+          echo "Resolved Family project and both collaborators."
 
       - name: Create one task assigned to each member
         env:
@@ -41,20 +41,20 @@ jobs:
         run: |
           set -euo pipefail
           tasks=$(curl --fail-with-body --silent --show-error --header "Authorization: Bearer $TODOIST_API_TOKEN" "https://api.todoist.com/api/v1/tasks?project_id=$PROJECT_ID&limit=200")
-          create_task() {
-            content="$1"
-            assignee_id="$2"
-            exists=$(echo "$tasks" | jq --arg content "$content" '[.results[] | select(.content == $content)] | length')
-            if [ "$exists" -gt 0 ]; then echo "Already exists; skipping duplicate: $content"; return; fi
-            if ! [[ "$assignee_id" =~ ^[0-9]+$ ]]; then echo "::error::Todoist collaborator ID is not numeric; cannot use the v1 assignee_id field."; exit 1; fi
-            payload=$(jq -n --arg content "$content" --arg project_id "$PROJECT_ID" --argjson assignee_id "$assignee_id" '{content:$content, project_id:$project_id, assignee_id:$assignee_id}')
-            response_file=$(mktemp)
-            http_code=$(curl --silent --show-error --output "$response_file" --write-out "%{http_code}" --request POST --header "Authorization: Bearer $TODOIST_API_TOKEN" --header "Content-Type: application/json" --data "$payload" "https://api.todoist.com/api/v1/tasks")
-            if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
-              echo "::error::Todoist task create failed (HTTP $http_code): $(cat "$response_file")"
-              exit 1
-            fi
-            jq -r '"Created: " + .content' "$response_file"
-          }
-          create_task "Test task — assigned to Shirsh" "$SHIRSH_ID"
-          create_task "Test task — assigned to Jaanu" "$JAANU_ID"
+          commands='[]'
+          if [ "$(echo "$tasks" | jq '[.results[] | select(.content == "Test task — assigned to Shirsh")] | length')" -eq 0 ]; then
+            command=$(jq -n --arg project_id "$PROJECT_ID" --arg responsible_uid "$SHIRSH_ID" '{type:"item_add",temp_id:"family-test-shirsh-20261209",uuid:"3a43c9e5-2f11-4f48-90e1-cc56c6c7b701",args:{content:"Test task — assigned to Shirsh",project_id:$project_id,responsible_uid:$responsible_uid}}')
+            commands=$(jq -n --argjson existing "$commands" --argjson command "$command" '$existing + [$command]')
+          fi
+          if [ "$(echo "$tasks" | jq '[.results[] | select(.content == "Test task — assigned to Jaanu")] | length')" -eq 0 ]; then
+            command=$(jq -n --arg project_id "$PROJECT_ID" --arg responsible_uid "$JAANU_ID" '{type:"item_add",temp_id:"family-test-jaanu-20261209",uuid:"9bffdbf0-9650-4f80-ae13-9b5d2c58e3c2",args:{content:"Test task — assigned to Jaanu",project_id:$project_id,responsible_uid:$responsible_uid}}')
+            commands=$(jq -n --argjson existing "$commands" --argjson command "$command" '$existing + [$command]')
+          fi
+          count=$(echo "$commands" | jq 'length')
+          if [ "$count" -eq 0 ]; then echo "Both sample tasks already exist; no duplicates created."; exit 0; fi
+          response_file=$(mktemp)
+          http_code=$(curl --silent --show-error --output "$response_file" --write-out "%{http_code}" --request POST --header "Authorization: Bearer $TODOIST_API_TOKEN" --data-urlencode 'sync_token=*' --data-urlencode "commands=$commands" "https://api.todoist.com/api/v1/sync")
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then echo "::error::Todoist Sync API failed (HTTP $http_code): $(cat "$response_file")"; exit 1; fi
+          response=$(cat "$response_file")
+          echo "$response" | jq -e '.sync_status | to_entries | all(.value == "ok")' >/dev/null || { echo "::error::Todoist did not accept all task commands: $(echo "$response" | jq -c '.sync_status')"; exit 1; }
+          echo "Todoist accepted the assigned task commands."
