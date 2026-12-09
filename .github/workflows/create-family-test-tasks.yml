@@ -1,0 +1,56 @@
+name: Create two Todoist Family test tasks
+
+on:
+  push:
+    paths:
+      - ".github/workflows/create-family-test-tasks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  create-test-tasks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Todoist token
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          test -n "$TODOIST_API_TOKEN" || { echo "::error::TODOIST_API_TOKEN is missing"; exit 1; }
+
+      - name: Find the exact Family project
+        id: project
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          response=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/projects?limit=200")
+          count=$(echo "$response" | jq '[.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false)] | length')
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected exactly one active project named Family; found $count. No tasks were created."
+            exit 1
+          fi
+          project_id=$(echo "$response" | jq -r '.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false) | .id')
+          echo "project_id=$project_id" >> "$GITHUB_OUTPUT"
+          echo "Found exactly one active Family project."
+
+      - name: Create the two test tasks
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+          PROJECT_ID: ${{ steps.project.outputs.project_id }}
+        run: |
+          create_task() {
+            content="$1"
+            payload=$(jq -n --arg content "$content" --arg project_id "$PROJECT_ID" \
+              '{content: $content, project_id: $project_id}')
+            response=$(curl --fail-with-body --silent --show-error \
+              --request POST \
+              --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data "$payload" \
+              "https://api.todoist.com/api/v1/tasks")
+            echo "$response" | jq -r '"Created task: " + .content + " (ID: " + .id + ")"'
+          }
+          create_task "TEST — Shirsh: verify Family project task visibility #Shirsh #Family"
+          create_task "TEST — Jaanu: verify Family project task visibility #Jaanu #Family"
