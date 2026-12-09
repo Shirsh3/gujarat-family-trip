@@ -1,4 +1,4 @@
-name: Verify Todoist API connection
+name: Verify Todoist API connection # read-only credential check
 
 on:
   push:
