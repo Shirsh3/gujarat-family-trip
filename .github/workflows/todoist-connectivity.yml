@@ -1,0 +1,38 @@
+name: Verify Todoist API connection
+
+on:
+  push:
+    paths:
+      - ".github/workflows/todoist-connectivity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the Todoist secret is configured
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          if [ -z "$TODOIST_API_TOKEN" ]; then
+            echo "::error::TODOIST_API_TOKEN is missing or unavailable to this workflow."
+            exit 1
+          fi
+          echo "Todoist secret is present."
+
+      - name: Verify Todoist authentication (read-only)
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          code=$(curl --silent --show-error --output /dev/null --write-out "%{http_code}" \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/projects")
+          if [ "$code" = "200" ]; then
+            echo "Todoist authentication successful (HTTP 200)."
+          else
+            echo "::error::Todoist authentication check failed (HTTP $code)."
+            exit 1
+          fi
