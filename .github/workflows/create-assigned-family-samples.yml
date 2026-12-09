@@ -1,0 +1,74 @@
+name: Create assigned Todoist Family sample tasks
+
+on:
+  push:
+    paths:
+      - ".github/workflows/create-assigned-family-samples.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  create-assigned-samples:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve Family project and collaborator IDs
+        id: resolve
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$TODOIST_API_TOKEN" || { echo "::error::TODOIST_API_TOKEN is missing"; exit 1; }
+
+          projects=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/projects?limit=200")
+          count=$(echo "$projects" | jq '[.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false)] | length')
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected exactly one active Family project; found $count. No tasks created."
+            exit 1
+          fi
+          project_id=$(echo "$projects" | jq -r '.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false) | .id')
+          can_assign=$(echo "$projects" | jq -r '.results[] | select(.id == "'"$project_id"'") | .can_assign_tasks // false')
+          if [ "$can_assign" != "true" ]; then
+            echo "::error::Family project does not report can_assign_tasks=true. No tasks created."
+            exit 1
+          fi
+
+          collaborators=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/projects/$project_id/collaborators?limit=200")
+          shirsh_id=$(echo "$collaborators" | jq -r '.results[] | select((.email // "" | ascii_downcase) == "shirsh3@gmail.com") | .id' | head -n1)
+          jaanu_id=$(echo "$collaborators" | jq -r '.results[] | select((.email // "" | ascii_downcase) == "tanisinha1803@gmail.com") | .id' | head -n1)
+          if [ -z "$shirsh_id" ] || [ -z "$jaanu_id" ]; then
+            echo "::error::Could not resolve both collaborators by exact email. No tasks created."
+            exit 1
+          fi
+          echo "project_id=$project_id" >> "$GITHUB_OUTPUT"
+          echo "shirsh_id=$shirsh_id" >> "$GITHUB_OUTPUT"
+          echo "jaanu_id=$jaanu_id" >> "$GITHUB_OUTPUT"
+          echo "Resolved both Family project collaborators."
+
+      - name: Create two assigned sample tasks
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+          PROJECT_ID: ${{ steps.resolve.outputs.project_id }}
+          SHIRSH_ID: ${{ steps.resolve.outputs.shirsh_id }}
+          JAANU_ID: ${{ steps.resolve.outputs.jaanu_id }}
+        run: |
+          set -euo pipefail
+          create_task() {
+            content="$1"
+            assignee_id="$2"
+            payload=$(jq -n --arg content "$content" --arg project_id "$PROJECT_ID" --argjson assignee_id "$assignee_id" \
+              '{content: $content, project_id: $project_id, assignee_id: $assignee_id}')
+            response=$(curl --fail-with-body --silent --show-error \
+              --request POST \
+              --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data "$payload" \
+              "https://api.todoist.com/api/v1/tasks")
+            echo "$response" | jq -r '"Created assigned task: " + .content + " (assignee ID: " + (.assignee_id|tostring) + ")"'
+          }
+          create_task "TEST: Task assigned to Shirsh" "$SHIRSH_ID"
+          create_task "TEST: Task assigned to Jaanu" "$JAANU_ID"
