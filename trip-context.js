@@ -36,6 +36,7 @@
       },
     ],
     transportNotes: [
+      "28 December: Train 12450 Goa Sampark Kranti from Chandigarh (CDG) at 2:17 AM, scheduled to reach New Delhi (NDLS) at 5:55 AM. Transfer from NDLS to Delhi Sarai Rohilla (DEE) for train 20938 at 8:10 AM; stations are different, so allow transfer time.",
       "Jamnagar arrival is scheduled 29 December at 5:25 AM; pickup must be coordinated against actual arrival because delays are possible.",
       "Intercity legs Jamnagar→Dwarka, Dwarka→Somnath, Somnath→Diu and Diu→Porbandar are planned as road journeys.",
       "Bet Dwarka requires a ferry transfer; ferry time is not included in road routing estimates.",
