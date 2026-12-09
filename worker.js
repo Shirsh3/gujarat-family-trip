@@ -214,6 +214,28 @@ export default {
    const ok=databaseConnected&&aiConfigured;
    return json({ok,service:"gujarat-trip-assistant",databaseConnected,aiConfigured},ok?200:503);
   }
+  if(url.pathname==="/api/rail/status"){
+   if(request.method!=="GET")return json({error:"Method not allowed"},405);
+   const train=url.searchParams.get("train")||"",date=url.searchParams.get("date")||"";
+   const allowed=new Set(["12450","20938","20937","15013","12983"]);
+   if(!allowed.has(train)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date))return json({error:"Choose one of the listed trains and a valid journey date."},400);
+   const nowParts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+   const today=nowParts.find(x=>x.type==="year").value+"-"+nowParts.find(x=>x.type==="month").value+"-"+nowParts.find(x=>x.type==="day").value;
+   const diff=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(date+"T00:00:00Z"))/86400000);
+   if(diff<0||diff>2)return json({error:"Only today, yesterday and two days ago are supported."},400);
+   if(!env.RAILRADAR_API_KEY)return json({error:"Live status is not configured yet. Add the RAILRADAR_API_KEY secret in Cloudflare to enable date-based train tracking."},503);
+   const ip=request.headers.get("CF-Connecting-IP")||"unknown",stamp=Date.now(),recent=(requestCounts.get("rail:"+ip)||[]).filter(t=>stamp-t<60000);
+   if(recent.length>=12)return json({error:"Too many train-status lookups. Please wait a minute and retry."},429);recent.push(stamp);requestCounts.set("rail:"+ip,recent);
+   try{
+    const upstream=await fetch("https://api.railradar.in/v1/trains/"+train+"/live?date="+date,{headers:{Authorization:"Bearer "+env.RAILRADAR_API_KEY,Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+    let payload;try{payload=await upstream.json()}catch{return json({error:"The train-status provider returned an unreadable response."},502)}
+    if(!upstream.ok||payload.success!==true||!payload.data){
+     const message=upstream.status===401||upstream.status===403?"Train-status provider key is invalid or does not include live-status access.":upstream.status===422?"This train may not run on the selected date, or the provider has no record for it.":upstream.status===429?"Train-status provider rate limit reached. Please retry later.":"No running-status record is available for this train and date.";
+     return json({error:message},upstream.status===429?429:502);
+    }
+    return json({success:true,data:payload.data,meta:payload.meta||null});
+   }catch(error){console.error("Rail status provider request failed",error);return json({error:"Train-status provider is temporarily unreachable. Try again or use NTES."},503)}
+  }
   if(url.pathname==="/api/trip/context"&&request.method==="GET"){
    return json({ok:true,context:TRIP_CONTEXT});
   }
