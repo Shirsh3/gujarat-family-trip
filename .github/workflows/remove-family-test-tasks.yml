@@ -1,0 +1,48 @@
+name: Remove the two Todoist Family test tasks
+
+on:
+  push:
+    paths:
+      - ".github/workflows/remove-family-test-tasks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  remove-test-tasks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only the two named test tasks
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$TODOIST_API_TOKEN" || { echo "::error::TODOIST_API_TOKEN is missing"; exit 1; }
+
+          projects=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/projects?limit=200")
+          project_count=$(echo "$projects" | jq '[.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false)] | length')
+          if [ "$project_count" -ne 1 ]; then
+            echo "::error::Expected exactly one active Family project; found $project_count. Nothing was deleted."
+            exit 1
+          fi
+          project_id=$(echo "$projects" | jq -r '.results[] | select(.name == "Family" and .is_archived == false and .is_deleted == false) | .id')
+
+          tasks=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+            "https://api.todoist.com/api/v1/tasks?project_id=$project_id&limit=200")
+          ids=$(echo "$tasks" | jq -r '.results[] | select(.content == "TEST — Shirsh: verify Family project task visibility #Shirsh #Family" or .content == "TEST — Jaanu: verify Family project task visibility #Jaanu #Family") | .id')
+
+          deleted=0
+          while IFS= read -r task_id; do
+            [ -n "$task_id" ] || continue
+            curl --fail-with-body --silent --show-error \
+              --request DELETE \
+              --header "Authorization: Bearer $TODOIST_API_TOKEN" \
+              "https://api.todoist.com/api/v1/tasks/$task_id" >/dev/null
+            echo "Deleted one exact-match test task."
+            deleted=$((deleted + 1))
+          done <<< "$ids"
+
+          echo "Cleanup complete. Deleted $deleted matching test task(s)."
