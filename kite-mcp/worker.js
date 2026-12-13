@@ -1046,7 +1046,7 @@ document.getElementById('refreshSnapshots').addEventListener('click',loadSnapsho
 function renderAiMarkdown(source){
  const escHtml=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
  let text=escHtml(source||'');
- text=text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ text=text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');
  const blocks=text.split(/\n{2,}/).map(block=>{
   const lines=block.split('\n');
   if(lines.every(line=>/^\s*[-*]\s+/.test(line)))return '<ul>'+lines.map(line=>'<li>'+line.replace(/^\s*[-*]\s+/,'')+'</li>').join('')+'</ul>';
