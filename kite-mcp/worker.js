@@ -391,44 +391,67 @@ async function loadHistory(){
 document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
+document.getElementById('chartInterval').addEventListener('change',loadHistory);
 
 
+const ACCOUNT_VIEWS={
+ positions:{title:'Open positions',empty:'There are no open intraday or carry-forward positions right now.',fields:[['tradingsymbol','Instrument'],['exchange','Exchange'],['product','Product'],['quantity','Quantity'],['overnight_quantity','Overnight qty'],['average_price','Average price'],['last_price','Last price'],['pnl','P&L']]},
+ profile:{title:'Account profile',empty:'Zerodha returned no profile fields.',fields:[['user_name','Name'],['user_id','User ID'],['email','Email'],['user_type','Account type'],['broker','Broker'],['exchanges','Exchanges'],['products','Products'],['order_types','Order types']]},
+ margins:{title:'Funds and margins',empty:'No margin data was returned.',fields:[['equity','Equity'],['commodity','Commodity']]},
+ orders:{title:"Today's orders",empty:'No orders were returned for today. This does not mean there are no holdings.',fields:[['order_id','Order ID'],['tradingsymbol','Instrument'],['transaction_type','Side'],['quantity','Quantity'],['price','Price'],['average_price','Average fill'],['status','Status'],['order_timestamp','Time']]},
+ trades:{title:"Today's executed trades",empty:'No trades were executed today.',fields:[['trade_id','Trade ID'],['order_id','Order ID'],['tradingsymbol','Instrument'],['exchange','Exchange'],['transaction_type','Side'],['quantity','Quantity'],['average_price','Average price'],['fill_timestamp','Time']]},
+ mutualFundHoldings:{title:'Mutual fund holdings',empty:'No mutual fund holdings were returned by this account/API. Check whether your Coin investments are linked to this Zerodha login.',fields:[['tradingsymbol','Scheme'],['folio','Folio'],['quantity','Units'],['average_price','Average NAV'],['last_price','Latest NAV'],['pnl','P&L']]},
+ mutualFundOrders:{title:'Mutual fund orders',empty:'No mutual fund orders were returned by this API.',fields:[['order_id','Order ID'],['tradingsymbol','Scheme'],['transaction_type','Action'],['amount','Amount'],['status','Status'],['order_timestamp','Time']]},
+ mutualFundSips:{title:'Mutual fund SIPs',empty:'No SIP instructions were returned by this API.',fields:[['sip_id','SIP ID'],['tradingsymbol','Scheme'],['instalment_amount','Installment'],['frequency','Frequency'],['status','Status'],['next_instalment','Next installment']]},
+ gtt:{title:'GTT trigger monitor',empty:'You have no GTT triggers configured in Zerodha. GTT is an optional price-trigger instruction; nothing is wrong with your account.',fields:[['id','Trigger ID'],['type','Type'],['status','Status'],['created','Created'],['expires_at','Expires']]},
+ auctions:{title:'Holding auctions',empty:'There are no holding auction records currently available.',fields:[['tradingsymbol','Instrument'],['quantity','Quantity'],['price','Price'],['status','Status']]}
+};
+function displayValue(value){
+ if(value===null||value===undefined||value==='')return '—';
+ if(typeof value==='boolean')return value?'Yes':'No';
+ if(Array.isArray(value))return value.join(', ');
+ if(typeof value==='object')return Object.entries(value).map(([k,v])=>k.replace(/_/g,' ')+': '+displayValue(v)).join(' · ');
+ if(typeof value==='number')return Number.isFinite(value)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value):'—';
+ return String(value);
+}
 async function loadResource(){
- const key=document.getElementById('resourceSelect').value,status=document.getElementById('resourceStatus');
- const summary=document.getElementById('resourceSummary'),head=document.getElementById('resourceHead'),rows=document.getElementById('resourceRows');
- status.textContent='Loading '+key+'…';summary.innerHTML='';head.innerHTML='';rows.innerHTML='';
+ const key=document.getElementById('resourceSelect').value,config=ACCOUNT_VIEWS[key];
+ const status=document.getElementById('resourceStatus'),summary=document.getElementById('resourceSummary');
+ const head=document.getElementById('resourceHead'),rows=document.getElementById('resourceRows');
+ status.textContent='Fetching '+config.title.toLowerCase()+' from Zerodha…';
+ summary.innerHTML='';head.innerHTML='';rows.innerHTML='';
  try{
-  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'}),result=await response.json();
-  if(!response.ok)throw new Error(result.error||'Unable to load account data.');
-  const raw=result.data,arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?[raw]:[]);
-  status.textContent='Updated '+new Date(result.fetchedAt).toLocaleString('en-IN')+' · '+arr.length+' record(s)';
+  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Zerodha could not return this view.');
+  const raw=result.data;
+  const arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?[raw]:[]);
+  status.textContent=config.title+' · Updated '+new Date(result.fetchedAt).toLocaleString('en-IN');
   if(!arr.length){
-   const emptyCopy={
-    gtt:'No GTT triggers were returned. This is normal if you have not created any Good Till Triggered instructions in Zerodha.',
-    positions:'No open positions were returned. Your account currently has no open intraday or carry-forward positions.',
-    orders:'No orders were returned for today.',
-    trades:'No executed trades were returned for today.',
-    mutualFundHoldings:'No mutual fund units were returned by Zerodha Coin for this account.',
-    mutualFundOrders:'No mutual fund orders were returned in the available order history.',
-    mutualFundSips:'No active or paused mutual fund SIPs were returned.',
-    auctions:'No holding auctions are currently listed for this account.'
-   };
-   summary.innerHTML='<div class="metric"><span class="label">Account status</span><strong>No records</strong></div>';
-   rows.innerHTML='<tr><td colspan="8" style="padding:20px;color:#64748b">'+(emptyCopy[key]||'Zerodha returned an empty result for this section.')+'</td></tr>';
+   summary.innerHTML='<div class="metric"><span class="label">Result</span><strong>Nothing to display</strong></div>';
+   rows.innerHTML='<tr><td colspan="8" style="padding:20px;color:#475569;line-height:1.6">'+config.empty+'</td></tr>';
    return;
   }
-  const first=arr[0]||{},keys=Object.keys(first);
-  const preferred=keys.filter(k=>/symbol|tradingsymbol|exchange|quantity|average_price|last_price|pnl|status|amount|folio|fund|tradingsymbol|transaction_type|order_id|price|product/i.test(k));
-  const columns=(preferred.length?preferred:keys).slice(0,8);
-  summary.innerHTML='<div class="metric"><span class="label">Records</span><strong>'+arr.length+'</strong></div>';
-  head.innerHTML='<tr>'+columns.map(k=>'<th>'+k.replace(/_/g,' ')+'</th>').join('')+'</tr>';
-  rows.innerHTML=arr.slice(0,100).map(item=>'<tr>'+columns.map(k=>'<td>'+String(item[k]??'—').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td>').join('')+'</tr>').join('');
- }catch(error){status.textContent=error.message;}
+  const fields=config.fields.filter(([field])=>arr.some(item=>item&&Object.prototype.hasOwnProperty.call(item,field)));
+  const totalPnl=arr.reduce((sum,item)=>sum+(Number(item.pnl)||0),0);
+  const cards=[['Records',arr.length]];
+  if(key==='positions'||key==='orders'||key==='trades')cards.push(['Net P&L',money(totalPnl)]);
+  if(key==='margins'&&raw.equity){
+   for(const [k,v] of Object.entries(raw.equity)) if(typeof v==='number')cards.push([k.replace(/_/g,' '),money(v)]);
+  }
+  summary.innerHTML=cards.map(([label,value])=>'<div class="metric"><span class="label">'+label+'</span><strong>'+value+'</strong></div>').join('');
+  head.innerHTML='<tr>'+fields.map(([,label])=>'<th>'+label+'</th>').join('')+'</tr>';
+  rows.innerHTML=arr.slice(0,200).map(item=>'<tr>'+fields.map(([field])=>'<td>'+displayValue(item[field]).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td>').join('')+'</tr>').join('');
+ }catch(error){
+  status.textContent=error.message;
+  summary.innerHTML='<div class="metric"><span class="label">Connection</span><strong>Could not load</strong></div>';
+  rows.innerHTML='<tr><td colspan="8" style="padding:18px;color:#b45309">Check your Zerodha session and API access, then retry. '+String(error.message).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td></tr>';
+ }
 }
 
 document.getElementById('loadResource').addEventListener('click',loadResource);
 
-document.getElementById('refresh').addEventListener('click',load);load();
+document.getElementById('refresh').addEventListener('click',load);load();loadResource();
 </script></body></html>`;
 }
 
