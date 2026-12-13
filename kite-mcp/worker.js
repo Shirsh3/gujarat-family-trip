@@ -366,8 +366,30 @@ input,select{font:inherit}
 @media(max-width:900px){.app-sidebar{width:70px;padding:18px 8px}.brand{font-size:14px;padding:5px}.brand-sub,.nav-label,.nav-link .nav-text,.sidebar-foot{display:none}.nav-link{justify-content:center;padding:13px 6px}body{padding-left:70px}main{padding:0 14px}.market-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.app-sidebar{position:fixed;inset:auto 0 0;width:100%;height:62px;flex-direction:row;padding:5px 4px;justify-content:space-around}.brand,.brand-sub,.nav-label,.sidebar-foot{display:none}.nav-link{width:auto;flex:1;justify-content:center;padding:8px 2px}.nav-link .nav-text{display:block;font-size:10px}body{padding:0 0 68px}main{margin:15px auto;padding:0 10px}.market-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.value{font-size:22px}main{margin:22px auto}}
-</style></head><body><main>
-<div class="top"><div><h1>AQUILA Portfolio</h1><div class="muted">Read-only Zerodha holdings</div></div><button id="refresh">Refresh holdings</button></div>
+</style></head><body>
+<aside class="app-sidebar">
+<div class="brand">AQUILA</div><div class="brand-sub">INVESTMENT TERMINAL</div>
+<div class="nav-label">Workspace</div>
+<button class="nav-link active" data-page="overview"><span class="nav-ico">⌂</span><span class="nav-text">Overview</span></button>
+<button class="nav-link" data-page="market"><span class="nav-ico">◉</span><span class="nav-text">Marketwatch</span></button>
+<button class="nav-link" data-page="charts"><span class="nav-ico">⌁</span><span class="nav-text">Charts &amp; indicators</span></button>
+<div class="nav-label">Investments</div>
+<button class="nav-link" data-page="portfolio"><span class="nav-ico">▤</span><span class="nav-text">Portfolio</span></button>
+<button class="nav-link" data-page="activity"><span class="nav-ico">⇄</span><span class="nav-text">Orders &amp; trades</span></button>
+<button class="nav-link" data-page="funds"><span class="nav-ico">₹</span><span class="nav-text">Funds &amp; account</span></button>
+<button class="nav-link" data-page="performance"><span class="nav-ico">⌁</span><span class="nav-text">Performance</span></button>
+<div class="sidebar-foot">DEMO DATA / LIVE READ-ONLY<br>Trading remains in Zerodha.</div>
+</aside><main>
+<div class="terminal-top"><div><div class="terminal-title" id="pageTitle">Overview</div><div class="terminal-sub">Investment terminal · Read-only Zerodha connection</div></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:7px;background:white;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;font-size:13px"><input type="checkbox" id="demoMode" checked> Demo data</label><button id="refresh">Refresh data</button></div></div>
+<div id="demoBanner" style="background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:9px;padding:10px 14px;margin-bottom:14px;font-size:13px">DEMO MODE · All figures and market data are simulated examples, not real prices or your account.</div>
+<div class="market-strip">
+<div class="market-tile"><div class="label">Connection</div><strong id="connectionState">Demo mode</strong></div>
+<div class="market-tile"><div class="label">Holdings</div><strong id="holdingCount">8</strong></div>
+<div class="market-tile"><div class="label">Portfolio value</div><strong id="overviewValue">₹12,84,650</strong></div>
+<div class="market-tile"><div class="label">Total P&amp;L</div><strong id="overviewPnl">+₹84,650</strong></div>
+</div>
+
 <div class="cards">
 <div class="card"><div class="label">Current value</div><div class="value" id="current">—</div></div>
 <div class="card"><div class="label">Invested value</div><div class="value" id="invested">—</div></div>
@@ -427,10 +449,49 @@ input,select{font:inherit}
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
+
+const DEMO_HOLDINGS=[
+ {tradingsymbol:'RELIANCE',exchange:'NSE',quantity:20,averagePrice:2480,lastPrice:2615,currentValue:52300,pnl:2700,instrumentToken:'',},
+ {tradingsymbol:'TCS',exchange:'NSE',quantity:12,averagePrice:3820,lastPrice:4010,currentValue:48120,pnl:2280,instrumentToken:''},
+ {tradingsymbol:'INFY',exchange:'NSE',quantity:30,averagePrice:1480,lastPrice:1565,currentValue:46950,pnl:2550,instrumentToken:''},
+ {tradingsymbol:'HDFCBANK',exchange:'NSE',quantity:40,averagePrice:1510,lastPrice:1642,currentValue:65680,pnl:5280,instrumentToken:''},
+ {tradingsymbol:'ICICIBANK',exchange:'NSE',quantity:35,averagePrice:1080,lastPrice:1195,currentValue:41825,pnl:4025,instrumentToken:''},
+ {tradingsymbol:'ITC',exchange:'NSE',quantity:100,averagePrice:420,lastPrice:438,currentValue:43800,pnl:1800,instrumentToken:''},
+ {tradingsymbol:'BHARTIARTL',exchange:'NSE',quantity:25,averagePrice:1420,lastPrice:1585,currentValue:39625,pnl:4125,instrumentToken:''},
+ {tradingsymbol:'NIFTYBEES',exchange:'NSE',quantity:150,averagePrice:245,lastPrice:262,currentValue:39300,pnl:2550,instrumentToken:''}
+];
+const DEMO_TOTALS={investedValue:1200000,currentValue:1284600,pnl:84600};
+const DEMO_CANDLES=Array.from({length:180},(_,i)=>{
+ const trend=2200+i*2.2+Math.sin(i/8)*55+Math.sin(i/3.4)*18;
+ const open=trend+(Math.sin(i*1.7)*12),close=trend+(Math.cos(i*1.2)*17);
+ return {date:new Date(Date.UTC(2026,0,1+i)).toISOString(),open,high:Math.max(open,close)+12,low:Math.min(open,close)-12,close,volume:800000+Math.round(Math.abs(Math.sin(i))*900000)};
+});
+function isDemo(){return document.getElementById('demoMode')?.checked!==false;}
+function demoPortfolio(){
+ const holdings=DEMO_HOLDINGS;
+ document.getElementById('connectionState').textContent='Demo data';
+ document.getElementById('holdingCount').textContent=String(holdings.length);
+ document.getElementById('overviewValue').textContent=money(DEMO_TOTALS.currentValue);
+ document.getElementById('overviewPnl').textContent=money(DEMO_TOTALS.pnl);
+ document.getElementById('current').textContent=money(DEMO_TOTALS.currentValue);
+ document.getElementById('invested').textContent=money(DEMO_TOTALS.investedValue);
+ document.getElementById('pnl').textContent=money(DEMO_TOTALS.pnl);
+ document.getElementById('count').textContent=holdings.length+' sample holdings';
+ document.getElementById('pnl').className='value positive';
+ document.getElementById('rows').innerHTML=holdings.map(h=>'<tr><td><strong>'+h.tradingsymbol+'</strong><div class="label">'+h.exchange+'</div></td><td>'+fmt(h.quantity)+'</td><td>'+money(h.averagePrice)+'</td><td>'+money(h.lastPrice)+'</td><td>'+money(h.currentValue)+'</td><td class="positive">'+money(h.pnl)+'</td></tr>').join('');
+ document.getElementById('status').textContent='Sample portfolio · '+holdings.length+' simulated holdings. Not linked to your Zerodha account.';
+ window.aquilaHoldings=holdings;renderPortfolioCharts(holdings);
+ const chart=document.getElementById('chartSymbol');
+ chart.innerHTML='<option value="DEMO|NSE|RELIANCE">RELIANCE (NSE) · Demo</option><option value="DEMO|NSE|NIFTYBEES">NIFTYBEES (NSE) · Demo</option>';
+ loadHistory();
+}
+
 const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(n||0);
 const fmt = n => new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n||0);
 async function load(){
  const button=document.getElementById('refresh'), status=document.getElementById('status');
+ if(isDemo()){demoPortfolio();document.getElementById('demoBanner').style.display='block';return;}
+ document.getElementById('demoBanner').style.display='none';
  button.disabled=true;status.textContent='Fetching holdings from Zerodha…';
  try{
   const response=await fetch('/api/portfolio/holdings',{cache:'no-store'});
@@ -506,6 +567,9 @@ async function loadHistory(){
  const selected=document.getElementById('chartSymbol').value;
  if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
  const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
+ if(isDemo()){
+  const points=DEMO_CANDLES;drawHistoryChart(points,symbol,'DEMO');return;
+ }
  const days=document.getElementById('chartDays').value,interval=document.getElementById('chartInterval').value;
  status.textContent='Loading '+symbol+' price history…';svg.selectAll('*').remove();
  try{
@@ -745,7 +809,9 @@ function setupNavigation(){
  show('overview');
 }
 
-document.getElementById('refresh').addEventListener('click',load);load();loadResource();
+document.getElementById('refresh').addEventListener('click',load);
+document.getElementById('demoMode').addEventListener('change',()=>{load();loadWatchlist();loadResource();});
+load();loadResource();
 setupNavigation();
 loadWatchlist();
 loadSnapshots();
