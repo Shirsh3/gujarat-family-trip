@@ -383,7 +383,7 @@ async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days,
   const maxDays = interval === "day" ? 3650 : 90;
   const validDateTime = (value) => {
     if (!/^\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2}:\\d{2})?$/.test(value)) return false;
-    const parsed = new Date(value.replace(" ", "T"));
+    const parsed = new Date(value.replace(" ", "T") + "Z");
     return Number.isFinite(parsed.getTime());
   };
   let from, to;
@@ -906,7 +906,7 @@ async function loadHistory(){
  if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
  const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
  const fromInput=document.getElementById('chartFrom').value,toInput=document.getElementById('chartTo').value;
- const from=fromInput.replace('T',' ')+':00',to=toInput.replace('T',' ')+':00';
+ const from=new Date(fromInput).toISOString().slice(0,19).replace('T',' '),to=new Date(toInput).toISOString().slice(0,19).replace('T',' ');
  const interval=document.getElementById('chartInterval').value;
  if(!fromInput||!toInput){status.textContent='Select both start and end date/time.';return;}
  if(new Date(fromInput)>=new Date(toInput)){status.textContent='Start date/time must be earlier than end date/time.';return;}
