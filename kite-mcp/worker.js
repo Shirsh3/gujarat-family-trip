@@ -248,7 +248,7 @@ async function summarizeAquilaSignals(env, body) {
   const output = await callAquilaText(env, instructions, JSON.stringify(clean), 80);
   const allowed = new Set(clean.map(x => x.ticker));
   const tickers = [...new Set(output.toUpperCase().match(/[A-Z0-9&._-]{1,30}/g) || [])].filter(x => allowed.has(x)).slice(0,5);
-  return { summary: tickers.length ? tickers.join(", ") : "No matching tickers", tickers, generatedAt: new Date().toISOString() };
+  return { summary: tickers.length ? tickers.join(\\", \") : "No matching tickers", tickers, generatedAt: new Date().toISOString() };
 }
 async function askAquilaAI(env, body) {
  const question=String(body?.question||"").trim();if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
@@ -463,7 +463,7 @@ async function sendAquilaNtfy(env, body) {
     body: message,
     signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error("ntfy notification delivery failed (" + response.status + ").");
+  if (!response.ok) { const detail = (await response.text()).slice(0, 300); throw new Error("ntfy returned HTTP " + response.status + (detail ? ": " + detail : "")); }
   return { sent: true };
 }
 
