@@ -460,7 +460,7 @@ const DEMO_HOLDINGS=[
  {tradingsymbol:'BHARTIARTL',exchange:'NSE',quantity:25,averagePrice:1420,lastPrice:1585,currentValue:39625,pnl:4125,instrumentToken:''},
  {tradingsymbol:'NIFTYBEES',exchange:'NSE',quantity:150,averagePrice:245,lastPrice:262,currentValue:39300,pnl:2550,instrumentToken:''}
 ];
-const DEMO_TOTALS={investedValue:1200000,currentValue:1284600,pnl:84600};
+const DEMO_TOTALS={investedValue:355000,currentValue:377600,pnl:22600};
 const DEMO_CANDLES=Array.from({length:180},(_,i)=>{
  const trend=2200+i*2.2+Math.sin(i/8)*55+Math.sin(i/3.4)*18;
  const open=trend+(Math.sin(i*1.7)*12),close=trend+(Math.cos(i*1.2)*17);
@@ -567,16 +567,18 @@ async function loadHistory(){
  const selected=document.getElementById('chartSymbol').value;
  if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
  const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
- if(isDemo()){
-  const points=DEMO_CANDLES;drawHistoryChart(points,symbol,'DEMO');return;
- }
  const days=document.getElementById('chartDays').value,interval=document.getElementById('chartInterval').value;
  status.textContent='Loading '+symbol+' price history…';svg.selectAll('*').remove();
  try{
-  const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days+'&interval='+interval;
-  const response=await fetch(url,{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Unable to load chart.');
-  const points=data.candles||[];if(points.length<2)throw new Error('Zerodha returned fewer than two candles for this period.');
+  let points;
+  if(isDemo()) points=DEMO_CANDLES;
+  else {
+   const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days+'&interval='+interval;
+   const response=await fetch(url,{cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Unable to load chart.');
+   points=data.candles||[];
+  }
+  if(points.length<2)throw new Error('Not enough candle data for this chart.');
   const margin={top:20,right:75,bottom:42,left:72},W=900,H=360,w=W-margin.left-margin.right,h=H-margin.top-margin.bottom;
   const g=svg.attr('viewBox','0 0 '+W+' '+H).append('g').attr('transform','translate('+margin.left+','+margin.top+')');
   const x=d3.scaleTime().domain(d3.extent(points,d=>new Date(d.date))).range([0,w]);
