@@ -384,14 +384,26 @@ input,select{font:inherit}
 <div class="tablewrap"><table class="datatable"><thead><tr><th>Instrument</th><th>Last price</th><th>Change</th><th>Open</th><th>High</th><th>Low</th><th>Volume</th><th></th></tr></thead><tbody id="watchRows"></tbody></table></div>
 <div class="small">Quotes are retrieved from your Zerodha account. This watchlist is personal to your AQUILA login. No order actions are available.</div>
 </div></section>
+<section style="margin-bottom:18px"><h2>Portfolio analytics · Allocation and P&amp;L</h2>
+<div class="chartgrid">
+<div><div class="label" style="padding:14px 20px 0">Portfolio allocation by current value</div><div class="chartbox"><svg id="allocationChart" viewBox="0 0 520 280" role="img" aria-label="Portfolio allocation chart"></svg></div></div>
+<div><div class="label" style="padding:14px 20px 0">Unrealised profit and loss by holding</div><div class="chartbox"><svg id="pnlChart" viewBox="0 0 520 280" role="img" aria-label="Holding profit and loss chart"></svg></div></div>
+</div></section>
 <section style="margin-bottom:18px"><h2>Market history</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
 <select id="chartSymbol" aria-label="Holding"></select>
 <select id="chartDays" aria-label="Range"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
 <select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
 <button id="loadChart" type="button">Update chart</button></div>
+<div style="padding:12px 14px;margin:0 20px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+<div style="font-weight:700;margin-bottom:10px">Technical indicators</div>
+<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#334155">
+<label><input type="checkbox" id="sma20" checked> Simple Moving Average · 20</label>
+<label><input type="checkbox" id="sma50"> Simple Moving Average · 50</label>
+<label><input type="checkbox" id="showRsi"> Relative Strength Index · 14</label>
+</div><div class="small" style="margin-bottom:0">SMA overlays appear on the price chart. RSI appears in its own 0–100 panel below the price chart.</div></div>
 <div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
-<label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label><label><input type="checkbox" id="showRsi"> RSI 14 panel</label>
+
 </div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
@@ -424,6 +436,7 @@ async function load(){
   const response=await fetch('/api/portfolio/holdings',{cache:'no-store'});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Unable to load portfolio.');
+  window.aquilaHoldings=data.holdings;
   document.getElementById('current').textContent=money(data.totals.currentValue);
   document.getElementById('connectionState').textContent='Connected';
   document.getElementById('holdingCount').textContent=String(data.holdingsCount);
@@ -449,7 +462,17 @@ async function load(){
   if(eligible.length) await loadHistory();
 
   document.getElementById('updated').textContent='Last refreshed: '+new Date(data.fetchedAt).toLocaleString('en-IN')+'. Values are based on Zerodha holdings data. Read-only utility.';
- }catch(error){status.textContent=error.message;document.getElementById('rows').innerHTML='';}
+ }catch(error){
+  status.textContent='Portfolio unavailable: '+error.message;
+  document.getElementById('connectionState').textContent='Reconnect required';
+  document.getElementById('holdingCount').textContent='—';
+  document.getElementById('overviewValue').textContent='—';
+  document.getElementById('overviewPnl').textContent='—';
+  document.getElementById('current').textContent='—';
+  document.getElementById('invested').textContent='—';
+  document.getElementById('pnl').textContent='—';
+  document.getElementById('rows').innerHTML='<tr><td colspan="6" style="padding:20px;color:#b45309">'+String(error.message).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td></tr>';
+ }
  finally{button.disabled=false;}
 }
 
@@ -696,21 +719,27 @@ document.getElementById('watchRows').addEventListener('click',async e=>{
 
 function setupNavigation(){
  const sections=[...document.querySelectorAll('main > section')];
+ const title=s=>s.querySelector('h2')?.textContent||'';
  const groups={
-  overview:sections.filter(s=>/Marketwatch|Equity holdings|Portfolio performance/.test(s.querySelector('h2')?.textContent||'')),
-  market:sections.filter(s=>/Marketwatch/.test(s.querySelector('h2')?.textContent||'')),
-  charts:sections.filter(s=>/Market history/.test(s.querySelector('h2')?.textContent||'')),
-  portfolio:sections.filter(s=>/Equity holdings|Portfolio allocation|Holding-wise/.test(s.querySelector('h2')?.textContent||'')),
-  activity:sections.filter(s=>/Account intelligence/.test(s.querySelector('h2')?.textContent||'')),
-  funds:sections.filter(s=>/Account intelligence/.test(s.querySelector('h2')?.textContent||'')),
-  performance:sections.filter(s=>/Portfolio performance/.test(s.querySelector('h2')?.textContent||''))
+  overview:sections,
+  market:sections.filter(s=>/Marketwatch/.test(title(s))),
+  charts:sections.filter(s=>/Market history|Technical indicators/.test(title(s))),
+  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/.test(title(s))),
+  activity:sections.filter(s=>/Account intelligence/.test(title(s))),
+  funds:sections.filter(s=>/Account intelligence/.test(title(s))),
+  performance:sections.filter(s=>/Portfolio performance/.test(title(s)))
  };
- const all=[...new Set(sections)];
  function show(page){
-  all.forEach(s=>s.style.display='none');
-  (groups[page]||groups.overview).forEach(s=>s.style.display='block');
+  sections.forEach(s=>s.style.display='none');
+  const selected=groups[page]||groups.overview;
+  selected.forEach(s=>s.style.display='block');
   document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
-  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance'})[page]||'Overview';
+  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance'})[page]||'Overview';
+  if(page==='overview') {
+    document.getElementById('pageTitle').textContent='Overview';
+  }
+  if(page==='portfolio')renderPortfolioCharts(window.aquilaHoldings||[]);
+  if(page==='charts' && document.getElementById('chartSymbol').value)loadHistory();
  }
  document.querySelectorAll('.nav-link').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)));
  show('overview');
