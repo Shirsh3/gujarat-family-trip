@@ -1251,37 +1251,43 @@ document.getElementById('watchRows').addEventListener('click',async e=>{
 
 function setupNavigation(){
  const sections=[...document.querySelectorAll('main section')];
- const title=s=>(s.querySelector('h2')?.textContent||'').trim();
+ const heading=s=>(s.querySelector('h2')?.textContent||'').trim();
  const groups={
   overview:sections.filter(s=>s.id!=='aiAnalystSection'),
-  market:sections.filter(s=>/Marketwatch/i.test(title(s))),
-  charts:sections.filter(s=>/Market history|Technical indicators/i.test(title(s))),
-  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/i.test(title(s))),
-  activity:sections.filter(s=>/Account intelligence/i.test(title(s))),
-  funds:sections.filter(s=>/Account intelligence/i.test(title(s))),
-  performance:sections.filter(s=>/Portfolio performance/i.test(title(s))),
+  market:sections.filter(s=>/Marketwatch/i.test(heading(s))),
+  charts:sections.filter(s=>/Market history|Technical indicators/i.test(heading(s))),
+  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/i.test(heading(s))),
+  activity:sections.filter(s=>/Account intelligence/i.test(heading(s))),
+  funds:sections.filter(s=>/Account intelligence/i.test(heading(s))),
+  performance:sections.filter(s=>/Portfolio performance/i.test(heading(s))),
   ai:sections.filter(s=>s.id==='aiAnalystSection')
  };
  const pageTitles={overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance',ai:'AI Analyst'};
  function show(page){
-  const selected=groups[page]||groups.overview;
-  sections.forEach(s=>{s.style.display=selected.includes(s)?'block':'none';});
-  document.querySelectorAll('.nav-link').forEach(b=>{
-   const active=b.dataset.page===page;
-   b.classList.toggle('active',active);
-   b.setAttribute('aria-current',active?'page':'false');
+  if(!Object.prototype.hasOwnProperty.call(groups,page))page='overview';
+  const selected=groups[page];
+  sections.forEach(s=>{s.hidden=!selected.includes(s);s.style.display=selected.includes(s)?'block':'none';});
+  document.querySelectorAll('.app-sidebar .nav-link[data-page]').forEach(button=>{
+   const active=button.dataset.page===page;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-current',active?'page':'false');
+   button.setAttribute('aria-selected',active?'true':'false');
   });
   const pageTitle=document.getElementById('pageTitle');
-  if(pageTitle)pageTitle.textContent=pageTitles[page]||'Overview';
+  if(pageTitle)pageTitle.textContent=pageTitles[page];
+  document.documentElement.dataset.aquilaPage=page;
   if(page==='portfolio'&&typeof renderPortfolioCharts==='function')renderPortfolioCharts(window.aquilaHoldings||[]);
   if(page==='charts'&&document.getElementById('chartSymbol')?.value)loadHistory();
  }
- // Delegation keeps navigation working even if the sidebar is re-rendered.
- document.querySelector('.app-sidebar')?.addEventListener('click',event=>{
-  const button=event.target.closest('.nav-link[data-page]');
-  if(!button)return;
-  event.preventDefault();
-  show(button.dataset.page);
+ // Bind directly to each button so tab selection does not depend on event delegation.
+ document.querySelectorAll('.app-sidebar .nav-link[data-page]').forEach(button=>{
+  button.addEventListener('click',event=>{
+   event.preventDefault();
+   show(button.dataset.page);
+  });
+  button.addEventListener('keydown',event=>{
+   if(event.key==='Enter'||event.key===' '){event.preventDefault();show(button.dataset.page);}
+  });
  });
  show('overview');
 }
