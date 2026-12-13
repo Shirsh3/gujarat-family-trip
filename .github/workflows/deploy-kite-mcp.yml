@@ -19,6 +19,7 @@ jobs:
   validate-and-deploy:
     name: Validate and deploy isolated Kite MCP Worker
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
