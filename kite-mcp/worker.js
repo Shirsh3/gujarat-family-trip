@@ -781,24 +781,23 @@ async function loadHistory(){
     return {date:p.date,upper:mean+bd*sd,lower:mean-bd*sd};
    }).filter(Boolean);
    const bandLine=(key)=>d3.line().x(d=>x(new Date(d.date))).y(d=>y(d[key])).curve(d3.curveMonotoneX);
-   g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
+   g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
    g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
   }
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
-  addOverlay('ema21',emaSeries(points,indicatorConfig().ema),'#0891b2');
-  if(document.getElementById('showVwap').checked && interval!=='day') addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
-  if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#64748b','3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#64748b','3 3');}
-  if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#9333ea','3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#9333ea','3 3');}
+  addOverlay('ema21',emaSeries(points,indicatorConfig().ema),indicatorColor('ema21'));
+  if(document.getElementById('showVwap').checked && interval!=='day') addOverlay('showVwap',tech.vwap,indicatorColor('showVwap'),'4 2');
+  if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),indicatorColor('showKeltner'),'3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),indicatorColor('showKeltner'),'3 3');}
+  if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),indicatorColor('showDonchian'),'3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),indicatorColor('showDonchian'),'3 3');}
   if(document.getElementById('showIchimoku').checked && points.length>=52){
    const mid=(period,i)=>{const a=Math.max(0,i-period+1);return (d3.max(points.slice(a,i+1),d=>d.high)+d3.min(points.slice(a,i+1),d=>d.low))/2;};
    const ichi=points.map((p,i)=>({date:p.date,tenkan:mid(9,i),kijun:mid(26,i),spanB:mid(52,i),spanA:(mid(9,i)+mid(26,i))/2}));
-   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.tenkan})),'#dc2626');
-   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.kijun})),'#2563eb');
-   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanA})),'#16a34a','3 2');
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.tenkan})),indicatorColor('showIchimoku'));
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.kijun})),indicatorColor('showIchimoku'));
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanA})),indicatorColor('showIchimoku'),'3 2');
    addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanB})),'#ea580c','3 2');
   }
-  renderExtraIndicators(points,x,w);
   renderExtraIndicators(points,x,w);
   const focus=g.append('g').style('display','none');
   focus.append('line').attr('y1',0).attr('y2',h).attr('stroke','#94a3b8').attr('stroke-dasharray','4 4');
@@ -819,7 +818,7 @@ async function loadHistory(){
 }
 
 function renderChartLegend(){
- const colors={price:'#2563eb',sma20:'#d97706',ema21:'#0891b2',showBollinger:'#0d9488',showVwap:'#0f766e',showIchimoku:'#ea5800',showKeltner:'#64748b',showDonchian:'#9333ea'};
+ const colors={price:'#2563eb',sma20:indicatorColor('sma20'),ema21:indicatorColor('ema21'),showBollinger:indicatorColor('showBollinger'),showVwap:indicatorColor('showVwap'),showIchimoku:indicatorColor('showIchimoku'),showKeltner:indicatorColor('showKeltner'),showDonchian:indicatorColor('showDonchian')};
  const labels={price:'Price',sma20:'SMA '+indicatorConfig().sma,ema21:'EMA '+indicatorConfig().ema,showBollinger:'Bollinger Bands',showVwap:'VWAP',showIchimoku:'Ichimoku',showKeltner:'Keltner',showDonchian:'Donchian'};
  const items=[['price',true],...Object.keys(labels).filter(k=>k!=='price').map(k=>[k,document.getElementById(k)?.checked && !(k==='showVwap'&&document.getElementById('chartInterval').value==='day')])].filter(x=>x[1]);
  document.getElementById('chartLegend').innerHTML=items.map(([k])=>'<span class="legend-item"><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>').join('');
