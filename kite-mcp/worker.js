@@ -1381,6 +1381,12 @@ export default {
       }
 
 
+       if(url.pathname==="/api/ai/chat"&&request.method==="GET"){
+         try{return json({chat:await getAquilaChat(env)});}catch(error){return json({error:"Unable to load saved AI conversation."},500);}
+       }
+       if(url.pathname==="/api/ai/chat/reset"&&request.method==="POST"){
+         try{return json({chat:await saveAquilaChat(env,{summary:"",messages:[],exchangeCount:0})});}catch(error){return json({error:"Unable to reset saved AI conversation."},500);}
+       }
       if(url.pathname==="/api/ai/summarize"&&request.method==="POST"){
          try{return json(await summarizeAquilaChat(env,await request.json()));}catch(error){return json({error:error.message||"Unable to summarize conversation."},400);}
        }
