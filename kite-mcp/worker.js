@@ -421,6 +421,7 @@ section{padding:0;overflow:hidden}section h2{font-size:18px;margin:0;padding:18p
 table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:13px 16px;border-bottom:1px solid #eef2f7}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#64748b;background:#fafbfc}
 .positive{color:#07804b}.negative{color:#c0392b}.status{padding:14px 20px;color:#64748b}
 .tablewrap{overflow-x:auto}.small{font-size:12px;color:#64748b;margin:16px 2px}
+.chart-interval-select{min-width:142px;font-weight:650;color:#172033;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:9px 30px 9px 11px;box-shadow:0 1px 2px rgba(15,23,42,.04)}.chart-interval-select:focus{outline:3px solid rgba(37,99,235,.16);border-color:#2563eb}.chart-interval-select optgroup{font-weight:700;color:#64748b}
 .chartbox{padding:16px 20px;min-height:280px}.chartbox svg{width:100%;height:auto;display:block;overflow:visible}
 .chart-zoom-controls{display:flex;align-items:center;gap:7px;padding:8px 20px 0}.chart-zoom-controls button{min-width:36px;height:32px;padding:0 10px;border:1px solid #d8e0ea;border-radius:7px;background:#fff;color:#172033;font-weight:700;cursor:pointer}.chart-zoom-controls button:hover{background:#f1f5f9;border-color:#94a3b8}.zoom-hint{font-size:11px;color:#64748b;margin-left:5px}#priceChart{touch-action:pan-y;cursor:crosshair}
 .indicator-selector{margin:0 0 16px;padding:18px 20px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 4px 18px rgba(15,23,42,.035)}
@@ -556,7 +557,7 @@ input,select{font:inherit}
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Quick range<select id="chartQuickRange" aria-label="Quick date range"><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d" selected>Last 90 days</option><option value="6m">Last 6 months</option><option value="1y">Last 1 year</option><option value="custom">Custom</option></select></label>
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">From<input id="chartFrom" type="datetime-local" aria-label="Start date and time"></label>
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">To<input id="chartTo" type="datetime-local" aria-label="End date and time"></label>
-<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Interval<select id="chartInterval" aria-label="Interval"><option value="minute">1 minute</option><option value="3minute">3 minutes</option><option value="5minute">5 minutes</option><option value="10minute">10 minutes</option><option value="15minute">15 minutes</option><option value="30minute">30 minutes</option><option value="60minute">1 hour</option><option value="day">Daily</option></select></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Interval<select id="chartInterval" aria-label="Chart interval" class="chart-interval-select"><optgroup label="Intraday"><option value="minute">1 minute</option><option value="3minute">3 minutes</option><option value="5minute">5 minutes</option><option value="10minute">10 minutes</option><option value="15minute">15 minutes</option><option value="30minute">30 minutes</option><option value="60minute">1 hour</option></optgroup><optgroup label="Higher timeframes"><option value="120minute">2 hours</option><option value="180minute">3 hours</option><option value="240minute">4 hours</option><option value="360minute">6 hours</option></optgroup><optgroup label="Position"><option value="day">1 day</option></optgroup></select></label>
 <button id="loadChart" type="button">Apply time filter</button></div>
 <div id="chartRangeHint" class="small" style="margin:0 0 10px">Choose a quick range or set an exact date and time window. Intraday data is limited to 90 days.</div>
 <div class="indicator-selector">
@@ -900,6 +901,21 @@ function renderExtraIndicators(points,x,w){
  });
 }
 
+function aggregateHourlyCandles(candles, intervalMinutes){
+ const buckets=new Map(),marketZone="Asia/Kolkata";
+ const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:marketZone,year:"numeric",month:"2-digit",day:"2-digit"});
+ const timeFmt=new Intl.DateTimeFormat("en-GB",{timeZone:marketZone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+ for(const candle of candles){
+  const date=new Date(candle.date);if(!Number.isFinite(date.getTime()))continue;
+  const day=dateFmt.format(date),parts=timeFmt.formatToParts(date),hour=Number(parts.find(p=>p.type==="hour")?.value||0),minute=Number(parts.find(p=>p.type==="minute")?.value||0);
+  const minutesFromOpen=hour*60+minute-555;if(minutesFromOpen<0||minutesFromOpen>=375)continue;
+  const bucket=Math.floor(minutesFromOpen/intervalMinutes),key=day+"|"+bucket,existing=buckets.get(key);
+  if(!existing)buckets.set(key,{...candle,open:Number(candle.open),high:Number(candle.high),low:Number(candle.low),close:Number(candle.close),volume:Number(candle.volume||0),_sort:date.getTime()});
+  else{existing.high=Math.max(existing.high,Number(candle.high));existing.low=Math.min(existing.low,Number(candle.low));existing.close=Number(candle.close);existing.volume+=Number(candle.volume||0);}
+ }
+ return [...buckets.values()].sort((a,b)=>a._sort-b._sort).map(({_sort,...c})=>c);
+}
+const CHART_INTERVAL_LABELS={minute:"1 minute","3minute":"3 minutes","5minute":"5 minutes","10minute":"10 minutes","15minute":"15 minutes","30minute":"30 minutes","60minute":"1 hour","120minute":"2 hours","180minute":"3 hours","240minute":"4 hours","360minute":"6 hours",day:"1 day"};
 async function loadHistory(){
  const status=document.getElementById('chartStatus'),svg=d3.select('#priceChart');
  const selected=document.getElementById('chartSymbol').value;
@@ -917,10 +933,12 @@ async function loadHistory(){
   let points;
   if(isDemo()) points=DEMO_CANDLES.filter(p=>new Date(p.date)>=new Date(fromInput)&&new Date(p.date)<=new Date(toInput));
   else {
-   const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+'&interval='+interval;
+   const apiInterval=Number(interval.replace('minute',''))>60?'60minute':interval;
+    const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+'&interval='+apiInterval;
    const response=await fetch(url,{cache:'no-store'}),data=await response.json();
    if(!response.ok)throw new Error(data.error||'Unable to load chart.');
    points=data.candles||[];
+    if(Number(interval.replace('minute',''))>60)points=aggregateHourlyCandles(points,Number(interval.replace('minute','')));
   }
   if(points.length<2)throw new Error('Not enough candle data for this chart.');
   const margin={top:20,right:75,bottom:42,left:72},W=900,H=360,w=W-margin.left-margin.right,h=H-margin.top-margin.bottom;
@@ -1021,7 +1039,7 @@ async function loadHistory(){
   chartNode.style.overscrollBehavior='contain';
   applyValueZoom();
   const first=points[0],last=points[points.length-1],change=last.close-first.close,pct=first.close?100*change/first.close:0;
-  status.textContent=points.length+' candles · '+interval+' · '+(pct>=0?'+':'')+pct.toFixed(2)+'% over selected period';
+  status.textContent=points.length+' candles · '+(CHART_INTERVAL_LABELS[interval]||interval)+' · '+(pct>=0?'+':'')+pct.toFixed(2)+'% over selected period';
   document.getElementById('chartMeta').textContent='First close '+money(first.close)+' · Latest close '+money(last.close)+' · Change '+money(change)+'. Price history is not historical portfolio performance.';
  }catch(error){status.textContent=error.message;document.getElementById('chartMeta').textContent='';}
 }
