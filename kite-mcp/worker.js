@@ -428,13 +428,13 @@ input,select{font:inherit}
 <div style="font-weight:600;font-size:13px;margin:12px 0 6px">Price overlays</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
-<label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21"> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
-<label><input type="checkbox" id="showBollinger"> Bollinger Bands (20,2)</label><label><input type="checkbox" id="showVwap"> VWAP</label>
+<label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21" checked> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
+<label><input type="checkbox" id="showBollinger" checked> Bollinger Bands (20,2)</label><label><input type="checkbox" id="showVwap" checked>VWAP (intraday session)</label>
 <label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label>
 </div>
 <div style="font-weight:600;font-size:13px;margin:14px 0 6px">Momentum &amp; oscillators</div>
 <div class="indicator-grid">
-<label><input type="checkbox" id="showRsi"> RSI 14</label><label><input type="checkbox" id="showMacd"> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
+<label><input type="checkbox" id="showRsi" checked> RSI 14</label><label><input type="checkbox" id="showMacd" checked> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
 <label><input type="checkbox" id="showCci"> CCI 20</label><label><input type="checkbox" id="showRoc"> ROC 12</label><label><input type="checkbox" id="showWilliams"> Williams %R 14</label>
 </div>
 <div style="font-weight:600;font-size:13px;margin:14px 0 6px">Trend, volatility &amp; volume</div>
@@ -442,7 +442,7 @@ input,select{font:inherit}
 <label><input type="checkbox" id="showAtr"> ATR 14</label><label><input type="checkbox" id="showAdx"> ADX 14</label><label><input type="checkbox" id="showObv"> OBV</label>
 <label><input type="checkbox" id="showMfi"> MFI 14</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
 </div>
-<div class="small" style="margin-bottom:0">Indicators are calculated from the selected candle interval. Some indicators need sufficient candles and volume; unavailable values are omitted rather than fabricated.</div></div>
+<div class="small" style="margin-bottom:0">Core indicators are enabled by default: MACD (12,26,9), RSI (14), Bollinger Bands (20,2), SMA 20 + EMA 21, and VWAP. VWAP appears on intraday intervals and resets each trading session; it is hidden on daily candles because daily OHLCV cannot represent an intraday session VWAP. Other indicators remain optional.</div></div>
 <div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
 
 </div>
@@ -623,7 +623,7 @@ function technicalSeries(points){
  const obv=[];let running=0;for(let i=0;i<n;i++){if(i&&cl[i]>cl[i-1])running+=vol[i];else if(i&&cl[i]<cl[i-1])running-=vol[i];obv.push({date:points[i].date,value:running});}
  const mfi=points.map((p,i)=>{if(i<14)return null;let pos=0,neg=0;for(let j=i-13;j<=i;j++){const tp=(hi[j]+lo[j]+cl[j])/3,prev=(hi[j-1]+lo[j-1]+cl[j-1])/3,mf=tp*vol[j];if(tp>prev)pos+=mf;else if(tp<prev)neg+=mf;}return {date:p.date,value:neg===0?100:100-100/(1+pos/neg)};});
  const adx=points.map((p,i)=>{if(i<27)return null;let plus=0,minus=0,trsum=0;for(let j=i-13;j<=i;j++){const up=hi[j]-hi[j-1],down=lo[j-1]-lo[j];plus+=up>down&&up>0?up:0;minus+=down>up&&down>0?down:0;trsum+=tr[j];}const pdi=trsum?100*plus/trsum:0,mdi=trsum?100*minus/trsum:0;return {date:p.date,value:pdi+mdi?100*Math.abs(pdi-mdi)/(pdi+mdi):0};});
- const vwap=[];let cumPV=0,cumV=0;for(let i=0;i<n;i++){const typical=(hi[i]+lo[i]+cl[i])/3;cumPV+=typical*vol[i];cumV+=vol[i];vwap.push({date:points[i].date,value:cumV?cumPV/cumV:cl[i]});}
+ const vwap=[];let cumPV=0,cumV=0,sessionKey='';for(let i=0;i<n;i++){const key=String(points[i].date).slice(0,10);if(key!==sessionKey){sessionKey=key;cumPV=0;cumV=0;}const typical=(hi[i]+lo[i]+cl[i])/3;cumPV+=typical*vol[i];cumV+=vol[i];vwap.push({date:points[i].date,value:cumV?cumPV/cumV:cl[i]});}
  const keltner=points.map((p,i)=>atr[i]==null?null:{date:p.date,upper:(emaSeries(points,20)[i].value||cl[i])+2*atr[i],lower:(emaSeries(points,20)[i].value||cl[i])-2*atr[i]});
  const donchian=points.map((p,i)=>i<19?null:{date:p.date,upper:Math.max(...hi.slice(i-19,i+1)),lower:Math.min(...lo.slice(i-19,i+1))});
  return {rsi:rsi.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),macd,signal,stoch:stoch.filter(Boolean),cci:cci.filter(Boolean),roc:roc.filter(Boolean),will:will.filter(Boolean),obv,mfi:mfi.filter(Boolean),adx:adx.filter(Boolean),atr:atr.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),vwap,keltner,donchian,ema9:emaSeries(points,9),ema21:emaSeries(points,21),ema50:emaSeries(points,50),ema200:emaSeries(points,200),sma20:sma(20).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),sma50:sma(50).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean)};
@@ -709,7 +709,7 @@ async function loadHistory(){
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
   addOverlay('ema9',tech.ema9,'#dc2626');addOverlay('ema21',tech.ema21,'#0891b2');addOverlay('ema50',tech.ema50,'#7c3aed');addOverlay('ema200',tech.ema200,'#be185d');
-  if(document.getElementById('showVwap').checked) addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
+  if(document.getElementById('showVwap').checked && interval!=='day') addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
   if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#64748b','3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#64748b','3 3');}
   if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#9333ea','3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#9333ea','3 3');}
   if(document.getElementById('showIchimoku').checked && points.length>=52){
