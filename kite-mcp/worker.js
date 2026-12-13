@@ -184,6 +184,49 @@ const READ_ONLY_ENDPOINTS = {
   auctions: () => ["/portfolio/holdings/auctions", {}]
 };
 
+async function askAquilaAI(env, body) {
+  const question=String(body?.question||"").trim();
+  if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
+  const mode=body?.mode==="demo"?"demo":"live";
+  let portfolio;
+  if(mode==="demo"){
+    const supplied=Array.isArray(body?.holdings)?body.holdings.slice(0,100):[];
+    portfolio={mode:"DEMO — simulated sample data, not a real account",holdings:supplied.map(h=>({
+      symbol:String(h.tradingsymbol||"").slice(0,30),exchange:String(h.exchange||"").slice(0,8),
+      quantity:Number(h.quantity)||0,averagePrice:Number(h.averagePrice)||0,lastPrice:Number(h.lastPrice)||0,
+      currentValue:Number(h.currentValue)||0,pnl:Number(h.pnl)||0
+    }))};
+  }else{
+    const live=await getPortfolioHoldings(env);
+    let positions=[];
+    try{positions=await kiteGet(env,"/portfolio/positions",{});}catch{}
+    portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({
+      symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,
+      lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl
+    })),totals:live.totals,positions:positions?.net||[]};
+  }
+  const apiKey=await env.OPENAI_API_KEY.get();
+  if(!apiKey)throw new Error("The shared OpenAI Secret Store key is unavailable.");
+  const instructions=[
+    "You are AQUILA AI Analyst, an educational, read-only investment research assistant.",
+    "Use only the supplied portfolio context. Distinguish live account data from simulated demo data and state when data is missing or insufficient.",
+    "Help explain holdings, allocation, concentration, gains/losses, portfolio risks and investing concepts. Do not invent sector classifications, market prices, fundamentals, news, forecasts or missing metrics.",
+    "Do not place, suggest automating, or claim to execute orders. Do not give guaranteed returns or certainty. Avoid categorical buy/sell instructions; present balanced considerations, risks, and questions the investor may investigate.",
+    "When giving personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.",
+    "Do not expose credentials, tokens, account identifiers, or private implementation details. Keep the response clear, structured and practical."
+  ].join("\n");
+  const response=await fetch("https://api.openai.com/v1/responses",{
+    method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
+    body:JSON.stringify({model:"gpt-4o-mini",instructions,input:"PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio)+"\n\nUSER QUESTION:\n"+question,max_output_tokens:900}),
+    signal:AbortSignal.timeout(30000)
+  });
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(response.status===429?"AI is busy. Please try again shortly.":"OpenAI could not complete the analysis. Check the shared Secret Store configuration.");
+  const answer=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\n").trim();
+  if(!answer)throw new Error("AI returned an empty response. Please retry.");
+  return {answer,mode,fetchedAt:new Date().toISOString()};
+}
+
 
 
 async function ensureDefaultWatchlist(env) {
@@ -402,6 +445,12 @@ main{max-width:1440px;margin:26px auto;padding:0 26px}
 .market-tile{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:13px 15px}
 .market-tile .label{font-size:11px;text-transform:uppercase;letter-spacing:.5px}.market-tile strong{display:block;font-size:17px;margin-top:5px}
 .page-section{display:none}.page-section.active{display:block}
+.ai-shell{padding:18px 20px}.ai-intro{color:#64748b;font-size:13px;line-height:1.6;margin:0 0 14px}
+.ai-thread{display:flex;flex-direction:column;gap:12px;min-height:220px;max-height:520px;overflow:auto;padding:14px;background:#f8fafc;border:1px solid #e5eaf1;border-radius:12px}
+.ai-message{max-width:92%;padding:12px 14px;border-radius:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-message.user{align-self:flex-end;background:#e8f0ff;color:#173b72}.ai-message.assistant{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#243247}
+.ai-compose{display:flex;gap:10px;margin-top:12px;align-items:flex-end}.ai-compose textarea{flex:1;min-height:78px;resize:vertical;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+.ai-note{font-size:11px;color:#64748b;margin-top:10px}
 .nav-link .nav-ico{width:18px;text-align:center;opacity:.85}
 button.secondary{background:#e9eef5;color:#172033}
 input,select{font:inherit}
@@ -420,6 +469,7 @@ input,select{font:inherit}
 <button class="nav-link" data-page="activity"><span class="nav-ico">⇄</span><span class="nav-text">Orders &amp; trades</span></button>
 <button class="nav-link" data-page="funds"><span class="nav-ico">₹</span><span class="nav-text">Funds &amp; account</span></button>
 <button class="nav-link" data-page="performance"><span class="nav-ico">⌁</span><span class="nav-text">Performance</span></button>
+<button class="nav-link" data-page="ai"><span class="nav-ico">✦</span><span class="nav-text">AI Analyst</span></button>
 <div class="sidebar-foot">DEMO DATA / LIVE READ-ONLY<br>Trading remains in Zerodha.</div>
 </aside><main>
 <div class="terminal-top"><div><div class="terminal-title" id="pageTitle">Overview</div><div class="terminal-sub">Investment terminal · Read-only Zerodha connection</div></div>
@@ -512,6 +562,12 @@ input,select{font:inherit}
 <div class="small">Snapshots are saved in your private D1 database. One snapshot per calendar day is retained; saving again updates that day's value. Historical tracking starts from the first snapshot and is not backfilled.</div>
 </div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="aiAnalystSection" style="margin-bottom:18px"><h2>AI Analyst</h2><div class="ai-shell">
+<p class="ai-intro">Ask about portfolio allocation, concentration, risk, performance and chart indicators. AQUILA uses the selected demo or live read-only portfolio context. It never places orders.</p>
+<div id="aiThread" class="ai-thread" aria-live="polite"><div class="ai-message assistant">Hello. I can explain your portfolio, identify concentration and risk signals, and interpret chart indicators. What would you like to understand?</div></div>
+<div class="ai-compose"><textarea id="aiQuestion" maxlength="1200" placeholder="e.g. Review my portfolio concentration and highlight the main risks…"></textarea><button id="askAi" type="button">Ask AI</button></div>
+<div id="aiStatus" class="ai-note" role="status">Using the shared Gujarat project OpenAI Secret Store. Demo mode sends simulated sample holdings only.</div>
+</div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
 
@@ -836,10 +892,13 @@ async function loadHistory(){
   g.selectAll(':scope > *').filter(function(){return !this.classList.contains('x-axis')&&!this.classList.contains('grid')&&this!==overlay.node();}).each(function(){yLayer.node().appendChild(this);});
   let valueZoom=1;
   const applyValueZoom=()=>{
-   const center=h/2,transform=d3.zoomIdentity.translate(0,center*(1-valueZoom)).scale(1,valueZoom),zoomedY=transform.rescaleY(y);
+   // Recompute the visible price domain around its midpoint so axis labels
+   // and the transformed candles/overlays use the same magnification.
+   const domain=y.domain(),mid=(domain[0]+domain[1])/2,half=(domain[1]-domain[0])/(2*valueZoom);
+   const zoomedY=y.copy().domain([mid-half,mid+half]),center=h/2;
    yLayer.attr('transform','translate(0,'+(center*(1-valueZoom))+') scale(1,'+valueZoom+')');
-   // Update the displayed price ticks/grid to the new visible price domain.
    grid.call(d3.axisLeft(zoomedY).ticks(6).tickSize(-w).tickFormat(d=>money(d))).call(axis=>axis.select('.domain').remove()).call(axis=>axis.selectAll('line').attr('stroke','#e8edf4'));
+   document.querySelector('.zoom-hint').textContent='Price scale · '+valueZoom.toFixed(2)+'× · values magnified vertically';
    focus.style('display','none');
   };
   const zoomBy=factor=>{valueZoom=Math.max(.65,Math.min(8,valueZoom*factor));applyValueZoom();};
@@ -977,6 +1036,24 @@ async function saveSnapshot(){
 document.getElementById('saveSnapshot').addEventListener('click',saveSnapshot);
 document.getElementById('refreshSnapshots').addEventListener('click',loadSnapshots);
 
+function appendAiMessage(role,content){
+ const thread=document.getElementById('aiThread'),node=document.createElement('div');
+ node.className='ai-message '+role;node.textContent=content;thread.appendChild(node);thread.scrollTop=thread.scrollHeight;
+}
+async function askAquila(){
+ const input=document.getElementById('aiQuestion'),button=document.getElementById('askAi'),status=document.getElementById('aiStatus');
+ const question=input.value.trim();if(!question)return;
+ appendAiMessage('user',question);input.value='';button.disabled=true;status.textContent='Reviewing portfolio context…';
+ try{
+  const body={question,mode:isDemo()?'demo':'live',holdings:(window.aquilaHoldings||[]).slice(0,100).map(h=>({tradingsymbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl}))};
+  const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
+  appendAiMessage('assistant',result.answer);status.textContent='Context: '+(result.mode==='demo'?'simulated sample portfolio':'live Zerodha holdings')+' · '+new Date(result.fetchedAt).toLocaleString('en-IN');
+ }catch(error){appendAiMessage('assistant','I could not complete that analysis: '+error.message);status.textContent='Please retry. No trading action was taken.';}
+ finally{button.disabled=false;input.focus();}
+}
+document.getElementById('askAi').addEventListener('click',askAquila);
+document.getElementById('aiQuestion').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askAquila();}});
 
 function esc(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
 async function searchInstrumentsUI(){
@@ -1051,14 +1128,15 @@ function setupNavigation(){
   portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/.test(title(s))),
   activity:sections.filter(s=>/Account intelligence/.test(title(s))),
   funds:sections.filter(s=>/Account intelligence/.test(title(s))),
-  performance:sections.filter(s=>/Portfolio performance/.test(title(s)))
+  performance:sections.filter(s=>/Portfolio performance/.test(title(s))),
+  ai:sections.filter(s=>s.id==='aiAnalystSection')
  };
  function show(page){
   sections.forEach(s=>s.style.display='none');
   const selected=groups[page]||groups.overview;
   selected.forEach(s=>s.style.display='block');
   document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
-  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance'})[page]||'Overview';
+  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance',ai:'AI Analyst'})[page]||'Overview';
   if(page==='overview') {
     document.getElementById('pageTitle').textContent='Overview';
   }
@@ -1172,7 +1250,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
@@ -1180,6 +1258,11 @@ export default {
         return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
       }
 
+
+      if(url.pathname==="/api/ai/ask"&&request.method==="POST"){
+        try{return json(await askAquilaAI(env,await request.json()));}
+        catch(error){const message=error instanceof Error?error.message:"AI analysis failed.";const status=message.includes("expired")||message.includes("reconnect")?401:message.includes("up to 1,200")?400:502;return json({error:message},status);}
+      }
 
       if(url.pathname==="/api/instruments/search"&&request.method==="GET"){
         try{return json({results:await searchInstruments(env,url.searchParams.get("q"),url.searchParams.get("exchange")||"NSE")});}
