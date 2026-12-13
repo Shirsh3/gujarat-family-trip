@@ -374,20 +374,35 @@ async function getPortfolioHoldings(env) {
 }
 
 
-async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day") {
+async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
   if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
     throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
   }
   const allowedIntervals = new Set(["minute", "5minute", "15minute", "30minute", "60minute", "day"]);
   if (!allowedIntervals.has(interval)) throw new Error("Unsupported chart interval.");
-  const safeDays = Math.min(interval === "day" ? 3650 : 90, Math.max(1, Number(days) || 90));
-  const to = new Date();
-  const from = new Date(to.getTime() - safeDays * 86400000);
-  const params = new URLSearchParams({ from: from.toISOString().slice(0,10), to: to.toISOString().slice(0,10), interval });
-  const payload = await kiteGet(env, "/instruments/historical/" + instrumentToken + "/" + interval, Object.fromEntries(params));
+  const maxDays = interval === "day" ? 3650 : 90;
+  const validDateTime = (value) => {
+    if (!/^\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2}:\\d{2})?$/.test(value)) return false;
+    const parsed = new Date(value.replace(" ", "T"));
+    return Number.isFinite(parsed.getTime());
+  };
+  let from, to;
+  if (fromValue || toValue) {
+    if (!fromValue || !toValue || !validDateTime(fromValue) || !validDateTime(toValue)) throw new Error("Choose a valid start and end date/time.");
+    from = new Date(fromValue.replace(" ", "T"));
+    to = new Date(toValue.replace(" ", "T"));
+    if (from >= to) throw new Error("Start date/time must be earlier than end date/time.");
+    if ((to - from) > maxDays * 86400000) throw new Error("Selected range exceeds the maximum of " + maxDays + " days for this interval.");
+  } else {
+    const safeDays = Math.min(maxDays, Math.max(1, Number(days) || 90));
+    to = new Date(); from = new Date(to.getTime() - safeDays * 86400000);
+  }
+  const formatKiteDate = (date) => date.toISOString().slice(0,19).replace("T"," ");
+  const params = { from: formatKiteDate(from), to: formatKiteDate(to), interval };
+  const payload = await kiteGet(env, "/instruments/historical/" + instrumentToken + "/" + interval, params);
   if (!Array.isArray(payload?.candles)) throw new Error("Zerodha returned no historical candle data for this holding.");
   return {
-    symbol, exchange, interval, days: safeDays,
+    symbol, exchange, interval, from: params.from, to: params.to,
     candles: payload.candles.map((c) => ({ date: c[0], open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]), volume: Number(c[5] || 0) })),
     fetchedAt: new Date().toISOString()
   };
@@ -536,11 +551,14 @@ input,select{font:inherit}
 <div><div class="label" style="padding:14px 20px 0">Unrealised profit and loss by holding</div><div class="chartbox"><svg id="pnlChart" viewBox="0 0 520 280" role="img" aria-label="Holding profit and loss chart"></svg></div></div>
 </div></section>
 <section style="margin-bottom:18px"><h2>Market history</h2><div style="padding:18px 20px">
-<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
-<select id="chartSymbol" aria-label="Holding"></select>
-<select id="chartDays" aria-label="Range"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
-<select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
-<button id="loadChart" type="button">Update chart</button></div>
+<div class="chart-timebar" style="display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin-bottom:14px;padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#fbfcfe">
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Instrument<select id="chartSymbol" aria-label="Holding"></select></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Quick range<select id="chartQuickRange" aria-label="Quick date range"><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d" selected>Last 90 days</option><option value="6m">Last 6 months</option><option value="1y">Last 1 year</option><option value="custom">Custom</option></select></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">From<input id="chartFrom" type="datetime-local" aria-label="Start date and time"></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">To<input id="chartTo" type="datetime-local" aria-label="End date and time"></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Interval<select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select></label>
+<button id="loadChart" type="button">Apply time filter</button></div>
+<div id="chartRangeHint" class="small" style="margin:0 0 10px">Choose a quick range or set an exact date and time window. Intraday data is limited to 90 days.</div>
 <div class="indicator-selector">
 <div class="indicator-config">
  <div class="config-heading">Indicator parameters</div>
@@ -887,13 +905,19 @@ async function loadHistory(){
  const selected=document.getElementById('chartSymbol').value;
  if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
  const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
- const days=document.getElementById('chartDays').value,interval=document.getElementById('chartInterval').value;
+ const fromInput=document.getElementById('chartFrom').value,toInput=document.getElementById('chartTo').value;
+ const from=fromInput.replace('T',' ')+':00',to=toInput.replace('T',' ')+':00';
+ const interval=document.getElementById('chartInterval').value;
+ if(!fromInput||!toInput){status.textContent='Select both start and end date/time.';return;}
+ if(new Date(fromInput)>=new Date(toInput)){status.textContent='Start date/time must be earlier than end date/time.';return;}
+ const maxDays=interval==='day'?3650:90;
+ if(new Date(toInput)-new Date(fromInput)>maxDays*86400000){status.textContent='This interval supports a maximum range of '+maxDays+' days.';return;}
  status.textContent='Loading '+symbol+' price history…';svg.selectAll('*').remove();
  try{
   let points;
-  if(isDemo()) points=DEMO_CANDLES;
+  if(isDemo()) points=DEMO_CANDLES.filter(p=>new Date(p.date)>=new Date(fromInput)&&new Date(p.date)<=new Date(toInput));
   else {
-   const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days+'&interval='+interval;
+   const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+'&interval='+interval;
    const response=await fetch(url,{cache:'no-store'}),data=await response.json();
    if(!response.ok)throw new Error(data.error||'Unable to load chart.');
    points=data.candles||[];
@@ -1009,10 +1033,26 @@ function renderChartLegend(){
  document.getElementById('chartLegend').innerHTML=items.map(([k])=>'<span class="legend-item"><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>').join('');
 }
 
+function localDateTimeValue(date){
+ const pad=n=>String(n).padStart(2,'0');
+ return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'T'+pad(date.getHours())+':'+pad(date.getMinutes());
+}
+function applyQuickChartRange(){
+ const preset=document.getElementById('chartQuickRange').value,interval=document.getElementById('chartInterval').value;
+ const now=new Date(),from=new Date(now),days={'7d':7,'30d':30,'90d':90,'6m':180,'1y':365};
+ if(preset==='custom')return;
+ if(preset==='1y'&&interval!=='day')document.getElementById('chartInterval').value='day';
+ const rangeDays=days[preset]||90;from.setDate(from.getDate()-rangeDays);
+ document.getElementById('chartFrom').value=localDateTimeValue(from);
+ document.getElementById('chartTo').value=localDateTimeValue(now);
+ document.getElementById('chartRangeHint').textContent=(document.getElementById('chartInterval').value==='day'?'Daily history':'Intraday history')+' · '+rangeDays+' days selected · local timezone.';
+}
 document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
-document.getElementById('chartDays').addEventListener('change',loadHistory);
-document.getElementById('chartInterval').addEventListener('change',loadHistory);
+document.getElementById('chartQuickRange').addEventListener('change',applyQuickChartRange);
+document.getElementById('chartFrom').addEventListener('change',()=>document.getElementById('chartQuickRange').value='custom');
+document.getElementById('chartTo').addEventListener('change',()=>document.getElementById('chartQuickRange').value='custom');
+document.getElementById('chartInterval').addEventListener('change',()=>{applyQuickChartRange();loadHistory();});
 ['sma20','showRsi','showBollinger','ema21','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 initIndicatorConfig();
 initIndicatorPreset();
@@ -1367,6 +1407,7 @@ function setupNavigation(){
 
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('demoMode').addEventListener('change',()=>{load();loadWatchlist();loadResource();});
+applyQuickChartRange();
 load();loadResource();
 loadWatchlist();
 loadSnapshots();
@@ -1542,7 +1583,9 @@ export default {
           const exchange = url.searchParams.get("exchange") || "";
           const days = url.searchParams.get("days") || "90";
           const interval = url.searchParams.get("interval") || "day";
-          return json(await getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval));
+          const from = url.searchParams.get("from") || "";
+          const to = url.searchParams.get("to") || "";
+          return json(await getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval, from, to));
         } catch (error) {
           const message = error instanceof Error ? error.message : "Unable to load historical prices.";
           const status = message.includes("expired") || message.includes("reconnect") ? 401 : 502;
