@@ -338,6 +338,12 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .positive{color:#07804b}.negative{color:#c0392b}.status{padding:14px 20px;color:#64748b}
 .tablewrap{overflow-x:auto}.small{font-size:12px;color:#64748b;margin:16px 2px}
 .chartbox{padding:16px 20px;min-height:280px}.chartbox svg{width:100%;height:auto;display:block;overflow:visible}
+.indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px 14px;font-size:13px;color:#334155}
+.indicator-grid label{display:flex;align-items:center;gap:6px;padding:5px 0}
+.indicator-panel{background:#fff;border-top:1px solid #e2e8f0;padding:12px 20px}
+.indicator-panel h4{margin:0 0 4px;font-size:13px;color:#475569}
+.indicator-panel svg{width:100%;height:auto;display:block}
+
 .chartgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
 select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#172033}
 .metricgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:18px 20px}
@@ -419,18 +425,30 @@ input,select{font:inherit}
 <button id="loadChart" type="button">Update chart</button></div>
 <div style="padding:12px 14px;margin:0 20px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
 <div style="font-weight:700;margin-bottom:10px">Technical indicators</div>
-<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#334155">
-<label><input type="checkbox" id="sma20" checked> Simple Moving Average · 20</label>
-<label><input type="checkbox" id="sma50"> Simple Moving Average · 50</label>
-<label><input type="checkbox" id="showRsi"> Relative Strength Index · 14</label>
-<label><input type="checkbox" id="showBollinger"> Bollinger Bands · 20, 2σ</label>
-</div><div class="small" style="margin-bottom:0">SMA overlays appear on the price chart. RSI appears in its own 0–100 panel below the price chart.</div></div>
+<div style="font-weight:600;font-size:13px;margin:12px 0 6px">Price overlays</div>
+<div class="indicator-grid">
+<label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
+<label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21"> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
+<label><input type="checkbox" id="showBollinger"> Bollinger Bands (20,2)</label><label><input type="checkbox" id="showVwap"> VWAP</label>
+<label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label>
+</div>
+<div style="font-weight:600;font-size:13px;margin:14px 0 6px">Momentum &amp; oscillators</div>
+<div class="indicator-grid">
+<label><input type="checkbox" id="showRsi"> RSI 14</label><label><input type="checkbox" id="showMacd"> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
+<label><input type="checkbox" id="showCci"> CCI 20</label><label><input type="checkbox" id="showRoc"> ROC 12</label><label><input type="checkbox" id="showWilliams"> Williams %R 14</label>
+</div>
+<div style="font-weight:600;font-size:13px;margin:14px 0 6px">Trend, volatility &amp; volume</div>
+<div class="indicator-grid">
+<label><input type="checkbox" id="showAtr"> ATR 14</label><label><input type="checkbox" id="showAdx"> ADX 14</label><label><input type="checkbox" id="showObv"> OBV</label>
+<label><input type="checkbox" id="showMfi"> MFI 14</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
+</div>
+<div class="small" style="margin-bottom:0">Indicators are calculated from the selected candle interval. Some indicators need sufficient candles and volume; unavailable values are omitted rather than fabricated.</div></div>
 <div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
 
 </div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
-<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label">Relative Strength Index · 14 periods</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div>
+<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label">Relative Strength Index · 14 periods</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div><div id="extraIndicatorPanels"></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
