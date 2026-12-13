@@ -505,7 +505,7 @@ input,select{font:inherit}
 <div class="sidebar-foot">DEMO DATA / LIVE READ-ONLY<br>Trading remains in Zerodha.</div>
 </aside><main>
 <div class="terminal-top"><div><div class="terminal-title" id="pageTitle">Overview</div><div class="terminal-sub">Investment terminal · Read-only Zerodha connection</div></div>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:7px;background:white;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;font-size:13px"><input type="checkbox" id="demoMode" checked> Demo data</label><button id="refresh">Refresh data</button></div></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:7px;background:white;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;font-size:13px"><input type="checkbox" id="demoMode"> Demo data</label><button id="refresh">Refresh data</button></div></div>
 <div id="demoBanner" style="background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:9px;padding:10px 14px;margin-bottom:14px;font-size:13px">DEMO MODE · All figures and market data are simulated examples, not real prices or your account.</div>
 <div class="market-strip">
 <div class="market-tile"><div class="label">Connection</div><strong id="connectionState">Demo mode</strong></div>
@@ -1111,7 +1111,7 @@ document.getElementById('refreshSnapshots').addEventListener('click',loadSnapsho
 
 function renderAiMarkdown(source){
  const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
- const inline=value=>esc(value);
+ const inline=value=>esc(value).replace(/\\*\\*(.+?)\\*\\*/g,'<strong>$1</strong>').replace(/(^|[^*])\\*([^*\\n]+)\\*(?!\\*)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
  const lines=String(source||'').replace(/\\r/g,'').split('\\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inline).join('<br>')+'</p>');paragraph=[];}};
  const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
@@ -1183,7 +1183,7 @@ async function askAquila(){
  const question=input.value.trim();if(!question||button.disabled)return;
  appendAiMessage('user',question,{actions:false});input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing your question and saved conversation…';
  try{
-  const body={question,mode:isDemo()?'demo':'live',holdings:(window.aquilaHoldings||[]).slice(0,100).map(h=>({tradingsymbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl}))};
+  if(isDemo()){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','Switch off Demo data and refresh to analyse your authenticated Zerodha portfolio. Demo/sample data is never sent to AQUILA AI.');status.textContent='Live Zerodha data required.';button.disabled=false;return;}\n  const body={question};
   const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
   document.getElementById('aiThinking')?.remove();const bubble=appendAiMessage('assistant','',{actions:false});await typeAiAnswer(bubble,result.answer);
