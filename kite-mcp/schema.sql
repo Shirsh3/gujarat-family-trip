@@ -16,3 +16,14 @@ CREATE TABLE IF NOT EXISTS kite_login_states (
 
 CREATE INDEX IF NOT EXISTS idx_kite_login_states_expires_at
   ON kite_login_states (expires_at);
+
+
+-- Daily read-only portfolio snapshots for performance tracking.
+CREATE TABLE IF NOT EXISTS aquila_portfolio_snapshots (
+  snapshot_date TEXT PRIMARY KEY,
+  invested_value REAL NOT NULL,
+  current_value REAL NOT NULL,
+  pnl REAL NOT NULL,
+  holdings_count INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
