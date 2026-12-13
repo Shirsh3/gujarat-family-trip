@@ -1108,16 +1108,16 @@ function renderAiMarkdown(source){
  const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
  const flushQuote=()=>{if(quote.length){out.push('<blockquote>'+quote.map(inline).join('<br>')+'</blockquote>');quote=[];}};
  for(const line of lines){
-  if(line.trimStart().slice(0,3)===String.fromCharCode(96,96,96)){flushParagraph();flushList();flushQuote();if(inCode){out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');codeLines=[];inCode=false;}else inCode=true;continue;}
+  if(line.trimStart().slice(0,3)===String.fromCharCode(96,96,96)){flushParagraph();flushList();flushQuote();if(inCode){out.push('<pre><code>'+esc(codeLines.join('\\n'))+'</code></pre>');codeLines=[];inCode=false;}else inCode=true;continue;}
   if(inCode){codeLines.push(line);continue;}
   if(!line.trim()){flushParagraph();flushList();flushQuote();continue;}
   const heading=line.match(/^#{1,3}\\s+(.+)$/);if(heading){flushParagraph();flushList();flushQuote();out.push('<h3>'+inline(heading[1])+'</h3>');continue;}
   const bullet=line.match(/^\\s*[-*•]\\s+(.+)$/),number=line.match(/^\\s*\\d+[.)]\\s+(.+)$/);
   if(bullet||number){flushParagraph();flushQuote();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||number)[1]);continue;}
-  if(/^\\s*>\\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\s*>\s?/,''));continue;}
+  if(/^\\s*>\\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\\s*>\\s?/,''));continue;}
   flushList();flushQuote();paragraph.push(line);
  }
- if(inCode)out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');
+ if(inCode)out.push('<pre><code>'+esc(codeLines.join('\\n'))+'</code></pre>');
  flushParagraph();flushList();flushQuote();return out.join('');
 }
 function appendAiMessage(role,content,options={}){
