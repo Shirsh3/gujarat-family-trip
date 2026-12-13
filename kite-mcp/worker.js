@@ -127,6 +127,43 @@ async function getStoredAccessToken(env) {
   return decryptToken(row.encrypted_access_token, env.AQUILA_CREDENTIALS_KEY);
 }
 
+
+async function kiteGet(env, path, params = {}) {
+  const credentials = await aquilaCredentials(env);
+  const accessToken = await getStoredAccessToken(env);
+  const url = new URL("https://api.kite.trade" + path);
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, String(item)));
+    else if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
+  }
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken },
+    signal: AbortSignal.timeout(15000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.status !== "success") {
+    if (response.status === 403 || payload?.error_type === "TokenException") {
+      throw new Error("Zerodha session is invalid or expired. Please reconnect.");
+    }
+    throw new Error("Zerodha API request failed for " + path + ".");
+  }
+  return payload.data;
+}
+
+const READ_ONLY_ENDPOINTS = {
+  profile: () => ["/user/profile", {}],
+  margins: () => ["/user/margins", {}],
+  positions: () => ["/portfolio/positions", {}],
+  orders: () => ["/orders", {}],
+  trades: () => ["/trades", {}],
+  mutualFundHoldings: () => ["/mf/holdings", {}],
+  mutualFundOrders: () => ["/mf/orders", {}],
+  mutualFundSips: () => ["/mf/sips", {}],
+  gtt: () => ["/gtt/triggers", {}],
+  auctions: () => ["/portfolio/holdings/auctions", {}]
+};
+
 async function getPortfolioHoldings(env) {
   const credentials = await aquilaCredentials(env);
   const accessToken = await getStoredAccessToken(env);
@@ -409,12 +446,27 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname === "/api/portfolio/holdings") && request.method === "GET") {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && request.method === "GET") {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
       if (!env.KITE_DB || !env.AQUILA_CREDENTIALS_KEY || !env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_ENCRYPTED_API_SECRET) {
         return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
+      }
+
+
+      if (url.pathname.startsWith("/api/zerodha/")) {
+        const key = url.pathname.slice("/api/zerodha/".length);
+        const endpoint = READ_ONLY_ENDPOINTS[key];
+        if (!endpoint) return json({ error: "Unknown read-only resource." }, 404);
+        try {
+          const [path, params] = endpoint();
+          return json({ data: await kiteGet(env, path, params), fetchedAt: new Date().toISOString() });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Unable to retrieve Zerodha data.";
+          const status = message.includes("expired") || message.includes("reconnect") ? 401 : 502;
+          return json({ error: message }, status);
+        }
       }
 
       if (url.pathname === "/api/portfolio/history") {
