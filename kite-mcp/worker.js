@@ -184,6 +184,28 @@ const READ_ONLY_ENDPOINTS = {
   auctions: () => ["/portfolio/holdings/auctions", {}]
 };
 
+async function callAquilaText(env, instructions, input, maxTokens=700) {
+  const apiKey=await env.OPENAI_API_KEY.get();
+  if(!apiKey)throw new Error("The shared OpenAI Secret Store key is unavailable.");
+  const response=await fetch("https://api.openai.com/v1/responses",{
+    method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
+    body:JSON.stringify({model:"gpt-4o-mini",instructions,input,max_output_tokens:maxTokens}),
+    signal:AbortSignal.timeout(30000)
+  });
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(response.status===429?"AI is busy. Please try again shortly.":"OpenAI could not complete the request. Check the shared Secret Store configuration.");
+  const output=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\n").trim();
+  if(!output)throw new Error("AI returned an empty response. Please retry.");
+  return output;
+}
+async function summarizeAquilaChat(env, body) {
+  const messages=Array.isArray(body?.messages)?body.messages.slice(-24):[];
+  if(!messages.length)throw new Error("There is no conversation to summarize.");
+  const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,3000)).join("\n");
+  const instructions="Create a compact memory summary for an ongoing investment-assistant conversation. Preserve the user's goals, preferences, constraints, important facts, unresolved questions and conclusions. Distinguish user-provided facts from assumptions. Do not invent financial data or give advice. Output plain text, ideally under 220 words, so it can be supplied as context in the next chat turns.";
+  const summary=await callAquilaText(env,instructions,transcript,350);
+  return {summary,createdAt:new Date().toISOString()};
+}
 async function askAquilaAI(env, body) {
   const question=String(body?.question||"").trim();
   if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
@@ -205,28 +227,28 @@ async function askAquilaAI(env, body) {
       lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl
     })),totals:live.totals,positions:positions?.net||[]};
   }
-  const apiKey=await env.OPENAI_API_KEY.get();
-  if(!apiKey)throw new Error("The shared OpenAI Secret Store key is unavailable.");
+  const summary=String(body?.summary||"").slice(0,5000);
+  const history=Array.isArray(body?.history)?body.history.slice(-12).map(m=>({
+    role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,2500)
+  })): [];
   const instructions=[
     "You are AQUILA AI Analyst, an educational, read-only investment research assistant.",
-    "Use only the supplied portfolio context. Distinguish live account data from simulated demo data and state when data is missing or insufficient.",
+    "Use the supplied portfolio context and conversation memory. Treat prior conversation as context, not as verified financial data unless confirmed by the current portfolio.",
+    "Use only the supplied portfolio context for account-specific facts. Distinguish live account data from simulated demo data and state when data is missing or insufficient.",
     "Help explain holdings, allocation, concentration, gains/losses, portfolio risks and investing concepts. Do not invent sector classifications, market prices, fundamentals, news, forecasts or missing metrics.",
     "Do not place, suggest automating, or claim to execute orders. Do not give guaranteed returns or certainty. Avoid categorical buy/sell instructions; present balanced considerations, risks, and questions the investor may investigate.",
     "When giving personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.",
     "Do not expose credentials, tokens, account identifiers, or private implementation details. Keep the response clear, structured and practical."
   ].join("\n");
-  const response=await fetch("https://api.openai.com/v1/responses",{
-    method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
-    body:JSON.stringify({model:"gpt-4o-mini",instructions,input:"PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio)+"\n\nUSER QUESTION:\n"+question,max_output_tokens:900}),
-    signal:AbortSignal.timeout(30000)
-  });
-  const payload=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(response.status===429?"AI is busy. Please try again shortly.":"OpenAI could not complete the analysis. Check the shared Secret Store configuration.");
-  const answer=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\n").trim();
-  if(!answer)throw new Error("AI returned an empty response. Please retry.");
+  const input=[
+    "PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio),
+    summary?"CONVERSATION MEMORY SUMMARY:\n"+summary:"",
+    history.length?"RECENT CONVERSATION:\n"+history.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+m.content).join("\n"):"",
+    "LATEST USER QUESTION:\n"+question
+  ].filter(Boolean).join("\n\n");
+  const answer=await callAquilaText(env,instructions,input,900);
   return {answer,mode,fetchedAt:new Date().toISOString()};
 }
-
 
 
 async function ensureDefaultWatchlist(env) {
@@ -1089,26 +1111,83 @@ async function typeAiAnswer(target,content){
  }
  cursor.remove();target.innerHTML=renderAiMarkdown(content);
 }
-function resetAiChat(){
+const AQUILA_CHAT_KEY='aquila.chat.session.v1';
+const AQUILA_SUMMARY_EVERY=10;
+let aquilaChat={messages:[],summary:'',exchangeCount:0};
+function saveAquilaChat(){
+ try{sessionStorage.setItem(AQUILA_CHAT_KEY,JSON.stringify(aquilaChat));}catch(error){console.warn('AQUILA chat session could not be saved.',error);}
+}
+function renderSavedAquilaChat(){
  const thread=document.getElementById('aiThread');
- thread.innerHTML='<div class="ai-message-row"><div class="ai-avatar">✦</div><div class="ai-message assistant"><p>New chat started.</p><p>Ask me about your portfolio, risk, allocation or chart indicators.</p></div></div>';
- document.getElementById('aiStatus').textContent='Ready · '+(isDemo()?'Demo sample portfolio selected.':'Live read-only portfolio selected.');
+ thread.innerHTML='';
+ if(!aquilaChat.messages.length){
+  thread.innerHTML='<div class="ai-message-row"><div class="ai-avatar">✦</div><div class="ai-message assistant"><p>Hi! I’m your AQUILA investment assistant.</p><p>Your conversation will stay available in this browser tab session. I’ll maintain a compact memory as we chat.</p></div></div>';
+  return;
+ }
+ aquilaChat.messages.forEach(message=>appendAiMessage(message.role,message.content,{actions:message.role==='assistant'}));
+ thread.scrollTop=thread.scrollHeight;
+}
+function loadAquilaChat(){
+ try{
+  const saved=sessionStorage.getItem(AQUILA_CHAT_KEY);
+  if(saved){const parsed=JSON.parse(saved);if(parsed&&Array.isArray(parsed.messages)){aquilaChat={messages:parsed.messages.slice(-24),summary:String(parsed.summary||''),exchangeCount:Number(parsed.exchangeCount)||0};}}
+ }catch(error){console.warn('Could not restore AQUILA chat session.',error);}
+ renderSavedAquilaChat();
+}
+function rememberAquilaMessage(role,content){
+ aquilaChat.messages.push({role,content:String(content),at:new Date().toISOString()});
+ aquilaChat.messages=aquilaChat.messages.slice(-24);
+ saveAquilaChat();
+}
+async function compactAquilaChat(){
+ const status=document.getElementById('aiStatus');
+ const eligible=aquilaChat.messages.slice(0,-4);
+ if(!eligible.length)return;
+ status.textContent='Updating conversation memory…';
+ try{
+  const response=await fetch('/api/ai/summarize',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:eligible.slice(-24)})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not summarize conversation.');
+  aquilaChat.summary=result.summary;
+  aquilaChat.messages=aquilaChat.messages.slice(-4);
+  saveAquilaChat();
+  status.textContent='Conversation memory updated · one continuous chat';
+ }catch(error){
+  status.textContent='Chat retained · memory summary will retry after the next 10 exchanges.';
+  console.warn('AQUILA summary failed:',error);
+ }
+}
+function resetAiChat(){
+ aquilaChat={messages:[],summary:'',exchangeCount:0};
+ try{sessionStorage.removeItem(AQUILA_CHAT_KEY);}catch{}
+ renderSavedAquilaChat();
+ document.getElementById('aiStatus').textContent='New conversation · '+(isDemo()?'Demo sample portfolio selected.':'Live read-only portfolio selected.');
 }
 async function askAquila(){
  const input=document.getElementById('aiQuestion'),button=document.getElementById('askAi'),status=document.getElementById('aiStatus');
- const question=input.value.trim();if(!question)return;
- appendAiMessage('user',question,{actions:false});input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing portfolio context…';
+ const question=input.value.trim();if(!question||button.disabled)return;
+ rememberAquilaMessage('user',question);appendAiMessage('user',question,{actions:false});
+ input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing your question and conversation…';
  try{
-  const body={question,mode:isDemo()?'demo':'live',holdings:(window.aquilaHoldings||[]).slice(0,100).map(h=>({tradingsymbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl}))};
+  const history=aquilaChat.messages.slice(0,-1).slice(-12);
+  const body={question,summary:aquilaChat.summary,history,mode:isDemo()?'demo':'live',holdings:(window.aquilaHoldings||[]).slice(0,100).map(h=>({tradingsymbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl}))};
   const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
   document.getElementById('aiThinking')?.remove();
   const bubble=appendAiMessage('assistant','',{actions:false});await typeAiAnswer(bubble,result.answer);
   const actions=document.createElement('div');actions.className='ai-message-actions';const copy=document.createElement('button');copy.type='button';copy.textContent='Copy';copy.addEventListener('click',()=>navigator.clipboard?.writeText(result.answer).then(()=>{copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1200);}).catch(()=>{}));actions.appendChild(copy);bubble.appendChild(actions);
+  rememberAquilaMessage('assistant',result.answer);
+  aquilaChat.exchangeCount+=1;saveAquilaChat();
   status.textContent='Context: '+(result.mode==='demo'?'simulated sample portfolio':'live Zerodha holdings')+' · '+new Date(result.fetchedAt).toLocaleTimeString('en-IN');
- }catch(error){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','I could not complete that analysis: '+error.message);status.textContent='Please retry. No trading action was taken.';}
- finally{button.disabled=false;input.focus();}
+  if(aquilaChat.exchangeCount>0&&aquilaChat.exchangeCount%AQUILA_SUMMARY_EVERY===0)await compactAquilaChat();
+ }catch(error){
+  document.getElementById('aiThinking')?.remove();
+  const message='I could not complete that analysis: '+error.message;
+  appendAiMessage('assistant',message);rememberAquilaMessage('assistant',message);
+  status.textContent='Please retry. No trading action was taken.';
+ }finally{button.disabled=false;input.focus();}
 }
+loadAquilaChat();
+
 document.getElementById('askAi').addEventListener('click',askAquila);
 document.getElementById('newAiChat').addEventListener('click',resetAiChat);
 document.getElementById('aiSuggestions').addEventListener('click',event=>{const chip=event.target.closest('[data-prompt]');if(!chip)return;document.getElementById('aiQuestion').value=chip.dataset.prompt;askAquila();});
@@ -1342,7 +1421,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
@@ -1351,7 +1430,10 @@ export default {
       }
 
 
-      if(url.pathname==="/api/ai/ask"&&request.method==="POST"){
+      if(url.pathname==="/api/ai/summarize"&&request.method==="POST"){
+         try{return json(await summarizeAquilaChat(env,await request.json()));}catch(error){return json({error:error.message||"Unable to summarize conversation."},400);}
+       }
+       if(url.pathname==="/api/ai/ask"&&request.method==="POST"){
         try{return json(await askAquilaAI(env,await request.json()));}
         catch(error){const message=error instanceof Error?error.message:"AI analysis failed.";const status=message.includes("expired")||message.includes("reconnect")?401:message.includes("up to 1,200")?400:502;return json({error:message},status);}
       }
