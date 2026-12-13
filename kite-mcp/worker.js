@@ -962,7 +962,13 @@ async function loadHistory(){
   // Magnify price values vertically only. Keep the time axis and chart frame fixed.
   const yLayer=g.insert('g',':first-child').attr('class','y-value-zoom-layer');
   const grid=g.select('.grid');
-  g.selectAll(':scope > *').filter(function(){return !this.classList.contains('x-axis')&&!this.classList.contains('grid')&&this!==overlay.node();}).each(function(){yLayer.node().appendChild(this);});
+  // Move plot primitives using native child iteration. SVG querySelectorAll(':scope > *')
+  // is inconsistently supported and can leave the zoom layer empty in some browsers.
+  Array.from(g.node().children).forEach(node=>{
+   if(!node.classList.contains('x-axis')&&!node.classList.contains('grid')&&node!==overlay.node()){
+    yLayer.node().appendChild(node);
+   }
+  });
   let valueZoom=1;
   const applyValueZoom=()=>{
    // Recompute the visible price domain around its midpoint so axis labels
