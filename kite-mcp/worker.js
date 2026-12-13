@@ -348,7 +348,11 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .config-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
 .config-actions .secondary{background:#e9eef5;color:#334155}
 #configStatus{font-size:12px;color:#64748b}
-.indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.aquila-unified-chart{overflow:hidden;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+.unified-indicator-panel{border-top:1px solid #e8edf4;margin:0;padding:12px 16px 8px;background:#fff}
+.unified-indicator-panel .label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:5px}
+.unified-indicator-panel svg{display:block;width:100%;height:auto;max-height:560px}
+
 .preset-config{margin:0 0 14px;padding:14px 16px;border:1px solid #e5eaf1;border-radius:12px;background:#fbfcfe}
 .preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
 .preset-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #e7edf4;border-radius:8px;background:#fff;font-size:12px;color:#344054}
@@ -488,8 +492,7 @@ input,select{font:inherit}
 </div>
 <div id="chartLegend" class="chart-legend" aria-live="polite"></div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
-<div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
-<div id="combinedIndicatorPanel" class="indicator-panel" style="display:none"><div class="label">Selected indicators</div><div id="combinedIndicatorLegend" class="panel-legend"></div><svg id="combinedIndicatorChart" viewBox="0 0 900 260" role="img" aria-label="Combined selected technical indicators"></svg></div>
+<div class="chartbox aquila-unified-chart"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Unified price and selected technical indicators chart"></svg><div id="combinedIndicatorPanel" class="unified-indicator-panel" style="display:none"><div class="label">Selected indicators</div><div id="combinedIndicatorLegend" class="panel-legend"></div><svg id="combinedIndicatorChart" viewBox="0 0 900 260" role="img" aria-label="Selected indicators aligned to the price chart"></svg></div></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
