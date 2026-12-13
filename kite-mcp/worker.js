@@ -445,12 +445,18 @@ main{max-width:1440px;margin:26px auto;padding:0 26px}
 .market-tile{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:13px 15px}
 .market-tile .label{font-size:11px;text-transform:uppercase;letter-spacing:.5px}.market-tile strong{display:block;font-size:17px;margin-top:5px}
 .page-section{display:none}.page-section.active{display:block}
-.ai-shell{padding:18px 20px}.ai-intro{color:#64748b;font-size:13px;line-height:1.6;margin:0 0 14px}
-.ai-thread{display:flex;flex-direction:column;gap:12px;min-height:220px;max-height:520px;overflow:auto;padding:14px;background:#f8fafc;border:1px solid #e5eaf1;border-radius:12px}
-.ai-message{max-width:92%;padding:12px 14px;border-radius:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
-.ai-message.user{align-self:flex-end;background:#e8f0ff;color:#173b72}.ai-message.assistant{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#243247}
-.ai-compose{display:flex;gap:10px;margin-top:12px;align-items:flex-end}.ai-compose textarea{flex:1;min-height:78px;resize:vertical;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.ai-mic{min-width:46px;height:44px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#243247;font-size:19px;cursor:pointer}.ai-mic[aria-pressed=true]{background:#fee2e2;border-color:#ef4444;color:#b91c1c}.ai-mic:disabled{opacity:.5;cursor:not-allowed}
-.ai-note{font-size:11px;color:#64748b;margin-top:10px}
+.ai-shell{padding:22px 24px;max-width:1000px;margin:0 auto}.ai-intro{color:#64748b;font-size:13px;line-height:1.65;margin:0 0 18px;max-width:760px}
+.ai-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.ai-model{display:inline-flex;align-items:center;gap:8px;color:#334155;font-size:12px;font-weight:650}.ai-model:before{content:"";width:8px;height:8px;border-radius:50%;background:#10a37f;box-shadow:0 0 0 3px #d1fae5}.ai-new-chat{background:#fff!important;color:#475569!important;border:1px solid #e2e8f0!important;padding:8px 12px!important;font-size:12px}
+.ai-thread{display:flex;flex-direction:column;gap:24px;min-height:300px;max-height:600px;overflow:auto;padding:24px 22px;background:#fff;border:1px solid #e7ebf0;border-radius:16px;scroll-behavior:smooth}
+.ai-message-row{display:flex;align-items:flex-start;gap:13px;width:100%;animation:aiFadeIn .22s ease-out}.ai-message-row.user{justify-content:flex-end}.ai-avatar{flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:750;background:#e8f5f1;color:#087f5b}.ai-message-row.user .ai-avatar{order:2;background:#e8eefc;color:#31558e}
+.ai-message{max-width:min(86%,760px);padding:2px 0;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;color:#273449;font-size:14px}.ai-message.user{background:#f1f5f9;border-radius:16px;padding:11px 15px;color:#1e293b;max-width:78%}.ai-message.assistant{align-self:flex-start;background:transparent;border:0;color:#273449}
+.ai-message.assistant p{margin:0 0 12px}.ai-message.assistant p:last-child{margin-bottom:0}.ai-message.assistant strong{font-weight:750;color:#172033}.ai-message.assistant ul,.ai-message.assistant ol{padding-left:22px;margin:8px 0 14px}.ai-message.assistant li{margin:5px 0}.ai-message.assistant h3{font-size:15px;margin:17px 0 7px;color:#172033}.ai-message.assistant code{font-family:ui-monospace,monospace;background:#f1f5f9;padding:2px 5px;border-radius:5px}
+.ai-message-actions{display:flex;gap:8px;margin-top:8px}.ai-message-actions button{background:transparent!important;color:#64748b!important;padding:5px 7px!important;font-size:11px;border:1px solid #e8edf3!important}.ai-thinking{display:flex;align-items:center;gap:5px;padding:10px 0;color:#64748b;font-size:12px}.ai-thinking i{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:aiPulse 1s infinite ease-in-out}.ai-thinking i:nth-child(2){animation-delay:.15s}.ai-thinking i:nth-child(3){animation-delay:.3s}
+.ai-suggestions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}.ai-suggestions button{background:#fff!important;color:#475569!important;border:1px solid #e2e8f0!important;border-radius:20px!important;padding:8px 12px!important;font-size:12px!important;font-weight:550}.ai-suggestions button:hover{background:#f8fafc!important;border-color:#cbd5e1!important}
+.ai-composer-wrap{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 18%);padding:18px 0 4px}.ai-compose{display:flex;gap:10px;margin-top:0;align-items:flex-end;padding:9px 10px 9px 14px;border:1px solid #cbd5e1;border-radius:16px;background:#fff;box-shadow:0 5px 22px rgba(15,23,42,.06);transition:border-color .15s,box-shadow .15s}.ai-compose:focus-within{border-color:#94a3b8;box-shadow:0 0 0 3px rgba(100,116,139,.10)}.ai-compose textarea{flex:1;min-height:54px;max-height:180px;resize:vertical;padding:8px 2px;border:0;outline:0;box-shadow:none!important;font:14px/1.6 system-ui;background:transparent}.ai-compose textarea:focus{border:0;outline:0}.ai-mic{min-width:40px;height:40px;border:0;border-radius:10px;background:#f1f5f9;color:#334155;font-size:18px;cursor:pointer}.ai-mic[aria-pressed=true]{background:#fee2e2;color:#b91c1c}.ai-mic:disabled{opacity:.5;cursor:not-allowed}.ai-send{height:40px;width:42px;padding:0!important;border-radius:11px!important;background:#172033!important;display:grid;place-items:center;font-size:18px}.ai-send:disabled{opacity:.35}
+.ai-note{font-size:11px;color:#94a3b8;margin-top:10px;text-align:center}.ai-disclaimer{font-size:11px;color:#94a3b8;margin-top:9px;text-align:center}
+@keyframes aiFadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@keyframes aiPulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media(max-width:640px){.ai-shell{padding:14px 12px}.ai-thread{padding:16px 12px;min-height:260px;max-height:55vh}.ai-message{max-width:88%;font-size:13px}.ai-compose{gap:6px;padding:7px}.ai-suggestions{gap:6px}.ai-suggestions button{font-size:11px!important}}
 .nav-link .nav-ico{width:18px;text-align:center;opacity:.85}
 button.secondary{background:#e9eef5;color:#172033}
 input,select{font:inherit}
@@ -563,10 +569,11 @@ input,select{font:inherit}
 </div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <section id="aiAnalystSection" style="margin-bottom:18px"><h2>AI Analyst</h2><div class="ai-shell">
-<p class="ai-intro">Ask about portfolio allocation, concentration, risk, performance and chart indicators. AQUILA uses the selected demo or live read-only portfolio context. It never places orders.</p>
-<div id="aiThread" class="ai-thread" aria-live="polite"><div class="ai-message assistant">Hello. I can explain your portfolio, identify concentration and risk signals, and interpret chart indicators. What would you like to understand?</div></div>
-<div class="ai-compose"><textarea id="aiQuestion" maxlength="1200" placeholder="e.g. Review my portfolio concentration and highlight the main risks…"></textarea><button id="aiMic" class="ai-mic" type="button" aria-label="Start voice input" aria-pressed="false" title="Speak your question">🎙</button><button id="askAi" type="button">Ask AI</button></div>
-<div id="aiStatus" class="ai-note" role="status">Using the shared Gujarat project OpenAI Secret Store. Demo mode sends simulated sample holdings only.</div>
+<div class="ai-toolbar"><span class="ai-model">AQUILA AI · Portfolio assistant</span><button id="newAiChat" class="ai-new-chat" type="button">＋ New chat</button></div>
+<p class="ai-intro">Ask naturally about your portfolio, risk, allocation, performance or technical indicators. Answers use the selected demo or live read-only Zerodha context.</p>
+<div id="aiThread" class="ai-thread" aria-live="polite"><div class="ai-message-row"><div class="ai-avatar">✦</div><div class="ai-message assistant"><p>Hi! I'm your AQUILA investment assistant.</p><p>I can help you understand your holdings, portfolio concentration, risk exposure and chart indicators. What would you like to explore?</p></div></div></div>
+<div id="aiSuggestions" class="ai-suggestions"><button type="button" data-prompt="Give me a concise overview of my portfolio and its biggest risks.">Portfolio overview</button><button type="button" data-prompt="Which holdings contribute most to my portfolio concentration?">Concentration check</button><button type="button" data-prompt="Explain my biggest unrealised gains and losses.">Gains &amp; losses</button></div>
+<div class="ai-composer-wrap"><div class="ai-compose"><textarea id="aiQuestion" maxlength="1200" rows="2" placeholder="Message AQUILA…"></textarea><button id="aiMic" class="ai-mic" type="button" aria-label="Start voice input" aria-pressed="false" title="Speak your question">🎙</button><button id="askAi" class="ai-send" type="button" aria-label="Send message" title="Send message">↑</button></div><div id="aiStatus" class="ai-note" role="status">Ready · Demo mode uses simulated sample holdings.</div><div class="ai-disclaimer">AQUILA is read-only and educational. It cannot place trades or orders.</div></div>
 </div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
@@ -1036,23 +1043,69 @@ async function saveSnapshot(){
 document.getElementById('saveSnapshot').addEventListener('click',saveSnapshot);
 document.getElementById('refreshSnapshots').addEventListener('click',loadSnapshots);
 
-function appendAiMessage(role,content){
- const thread=document.getElementById('aiThread'),node=document.createElement('div');
- node.className='ai-message '+role;node.textContent=content;thread.appendChild(node);thread.scrollTop=thread.scrollHeight;
+function renderAiMarkdown(source){
+ const escHtml=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+ let text=escHtml(source||'');
+ text=text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ const blocks=text.split(/\n{2,}/).map(block=>{
+  const lines=block.split('\n');
+  if(lines.every(line=>/^\s*[-*]\s+/.test(line)))return '<ul>'+lines.map(line=>'<li>'+line.replace(/^\s*[-*]\s+/,'')+'</li>').join('')+'</ul>';
+  if(lines.every(line=>/^\s*\d+[.)]\s+/.test(line)))return '<ol>'+lines.map(line=>'<li>'+line.replace(/^\s*\d+[.)]\s+/,'')+'</li>').join('')+'</ol>';
+  if(/^###?\s/.test(lines[0]))return '<h3>'+lines[0].replace(/^###?\s/,'')+'</h3>'+(lines.length>1?'<p>'+lines.slice(1).join('<br>')+'</p>':'');
+  return '<p>'+block.replace(/\n/g,'<br>')+'</p>';
+ });
+ return blocks.join('');
+}
+function appendAiMessage(role,content,options={}){
+ const thread=document.getElementById('aiThread'),row=document.createElement('div'),avatar=document.createElement('div'),bubble=document.createElement('div');
+ row.className='ai-message-row '+role;avatar.className='ai-avatar';avatar.textContent=role==='user'?'You':'✦';bubble.className='ai-message '+role;
+ if(role==='assistant')bubble.innerHTML=renderAiMarkdown(content);else bubble.textContent=content;
+ row.append(avatar,bubble);thread.appendChild(row);
+ if(role==='assistant'&&options.actions!==false){
+  const actions=document.createElement('div');actions.className='ai-message-actions';
+  const copy=document.createElement('button');copy.type='button';copy.textContent='Copy';copy.addEventListener('click',()=>{navigator.clipboard?.writeText(content).then(()=>{copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1200);}).catch(()=>{});});
+  actions.appendChild(copy);bubble.appendChild(actions);
+ }
+ thread.scrollTop=thread.scrollHeight;return bubble;
+}
+function showAiThinking(){
+ const thread=document.getElementById('aiThread'),row=document.createElement('div');row.id='aiThinking';row.className='ai-message-row';
+ row.innerHTML='<div class="ai-avatar">✦</div><div class="ai-thinking">Thinking <i></i><i></i><i></i></div>';thread.appendChild(row);thread.scrollTop=thread.scrollHeight;
+}
+async function typeAiAnswer(target,content){
+ target.innerHTML='';const words=String(content).split(/(\s+)/);let current='';
+ for(let i=0;i<words.length;i+=3){
+  current+=words.slice(i,i+3).join('');target.innerHTML=renderAiMarkdown(current);
+  const thread=document.getElementById('aiThread');thread.scrollTop=thread.scrollHeight;
+  await new Promise(resolve=>setTimeout(resolve,18));
+ }
+}
+function resetAiChat(){
+ const thread=document.getElementById('aiThread');
+ thread.innerHTML='<div class="ai-message-row"><div class="ai-avatar">✦</div><div class="ai-message assistant"><p>New chat started.</p><p>Ask me about your portfolio, risk, allocation or chart indicators.</p></div></div>';
+ document.getElementById('aiStatus').textContent='Ready · '+(isDemo()?'Demo sample portfolio selected.':'Live read-only portfolio selected.');
 }
 async function askAquila(){
  const input=document.getElementById('aiQuestion'),button=document.getElementById('askAi'),status=document.getElementById('aiStatus');
  const question=input.value.trim();if(!question)return;
- appendAiMessage('user',question);input.value='';button.disabled=true;status.textContent='Reviewing portfolio context…';
+ appendAiMessage('user',question,{actions:false});input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing portfolio context…';
  try{
   const body={question,mode:isDemo()?'demo':'live',holdings:(window.aquilaHoldings||[]).slice(0,100).map(h=>({tradingsymbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl}))};
   const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
-  appendAiMessage('assistant',result.answer);status.textContent='Context: '+(result.mode==='demo'?'simulated sample portfolio':'live Zerodha holdings')+' · '+new Date(result.fetchedAt).toLocaleString('en-IN');
- }catch(error){appendAiMessage('assistant','I could not complete that analysis: '+error.message);status.textContent='Please retry. No trading action was taken.';}
+  document.getElementById('aiThinking')?.remove();
+  const bubble=appendAiMessage('assistant','',{actions:false});await typeAiAnswer(bubble,result.answer);
+  const actions=document.createElement('div');actions.className='ai-message-actions';const copy=document.createElement('button');copy.type='button';copy.textContent='Copy';copy.addEventListener('click',()=>navigator.clipboard?.writeText(result.answer).then(()=>{copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1200);}).catch(()=>{}));actions.appendChild(copy);bubble.appendChild(actions);
+  status.textContent='Context: '+(result.mode==='demo'?'simulated sample portfolio':'live Zerodha holdings')+' · '+new Date(result.fetchedAt).toLocaleTimeString('en-IN');
+ }catch(error){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','I could not complete that analysis: '+error.message);status.textContent='Please retry. No trading action was taken.';}
  finally{button.disabled=false;input.focus();}
 }
 document.getElementById('askAi').addEventListener('click',askAquila);
+document.getElementById('newAiChat').addEventListener('click',resetAiChat);
+document.getElementById('aiSuggestions').addEventListener('click',event=>{const chip=event.target.closest('[data-prompt]');if(!chip)return;document.getElementById('aiQuestion').value=chip.dataset.prompt;askAquila();});
+document.getElementById('aiQuestion').addEventListener('input',()=>{document.getElementById('askAi').disabled=!document.getElementById('aiQuestion').value.trim();});
+document.getElementById('aiQuestion').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askAquila();}});
+document.getElementById('askAi').disabled=true;
 const aiMicButton=document.getElementById('aiMic');
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let aiRecognition=null,aiListening=false;
