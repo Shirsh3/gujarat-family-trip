@@ -796,7 +796,7 @@ async function loadHistory(){
    addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.tenkan})),indicatorColor('showIchimoku'));
    addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.kijun})),indicatorColor('showIchimoku'));
    addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanA})),indicatorColor('showIchimoku'),'3 2');
-   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanB})),'#ea580c','3 2');
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanB})),indicatorColor('showIchimoku'),'3 2');
   }
   renderExtraIndicators(points,x,w);
   const focus=g.append('g').style('display','none');
