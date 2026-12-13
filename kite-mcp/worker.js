@@ -592,14 +592,7 @@ export default {
       }
 
       if (url.pathname === "/dashboard") {
-        return new Response(portfolioDashboardHtml(), {
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "cache-control": "no-store",
-            "x-content-type-options": "nosniff",
-            "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'"
-          }
-        });
+        return portfolioDashboardHtml();
       }
 
       try {
