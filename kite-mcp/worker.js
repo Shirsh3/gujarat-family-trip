@@ -723,6 +723,17 @@ document.getElementById('loadResource').addEventListener('click',loadResource);
 async function loadSnapshots(){
  const status=document.getElementById('snapshotStatus'),svg=d3.select('#snapshotChart');
  status.textContent='Loading saved portfolio history…';svg.selectAll('*').remove();
+ if(isDemo()){
+  const sample=Array.from({length:30},(_,i)=>({snapshot_date:new Date(Date.UTC(2026,10,1+i)).toISOString().slice(0,10),current_value:345000+i*900+Math.sin(i/3)*6500,pnl:15000+i*250}));
+  const W=900,H=320,m={top:20,right:30,bottom:45,left:90},w=W-m.left-m.right,h=H-m.top-m.bottom;
+  const g=svg.append('g').attr('transform','translate('+m.left+','+m.top+')'),x=d3.scaleTime().domain(d3.extent(sample,d=>new Date(d.snapshot_date+'T00:00:00'))).range([0,w]),y=d3.scaleLinear().domain(d3.extent(sample,d=>d.current_value)).nice().range([h,0]);
+  g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v=>money(v))).call(s=>s.selectAll('line').attr('x2',w).attr('stroke','#e8edf4'));
+  g.append('g').attr('transform','translate(0,'+h+')').call(d3.axisBottom(x).ticks(6).tickFormat(d3.timeFormat('%d %b')));
+  g.append('path').datum(sample).attr('d',d3.line().x(d=>x(new Date(d.snapshot_date+'T00:00:00'))).y(d=>y(d.current_value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',3);
+  status.textContent='DEMO · 30 simulated daily portfolio snapshots. Not actual historical account data.';
+  document.getElementById('saveSnapshot').disabled=true;return;
+ }
+ document.getElementById('saveSnapshot').disabled=false;
  try{
   const response=await fetch('/api/portfolio/snapshots',{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.error||'Unable to load snapshots.');
@@ -799,6 +810,7 @@ document.getElementById('searchInstrument').addEventListener('click',searchInstr
 document.getElementById('instrumentQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchInstrumentsUI();});
 document.getElementById('searchRows').addEventListener('click',async e=>{
  const button=e.target.closest('[data-add]');if(!button)return;
+ if(isDemo()){document.getElementById('searchStatus').textContent='Demo mode: sample instruments cannot be saved to your live Zerodha watchlist. Turn off Demo data to add real instruments.';return;}
  button.disabled=true;
  try{
   const response=await fetch('/api/watchlist/items',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({instrument_token:button.dataset.add,tradingsymbol:button.dataset.symbol,exchange:button.dataset.exchange})});
