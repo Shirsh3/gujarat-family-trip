@@ -382,15 +382,15 @@ async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days,
   if (!allowedIntervals.has(interval)) throw new Error("Unsupported chart interval.");
   const maxDays = interval === "day" ? 3650 : 90;
   const validDateTime = (value) => {
-    if (!/^\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2}:\\d{2})?$/.test(value)) return false;
+    if (!/^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?$/.test(value)) return false;
     const parsed = new Date(value.replace(" ", "T") + "Z");
     return Number.isFinite(parsed.getTime());
   };
   let from, to;
   if (fromValue || toValue) {
     if (!fromValue || !toValue || !validDateTime(fromValue) || !validDateTime(toValue)) throw new Error("Choose a valid start and end date/time.");
-    from = new Date(fromValue.replace(" ", "T"));
-    to = new Date(toValue.replace(" ", "T"));
+    from = new Date(fromValue.replace(" ", "T") + "Z");
+    to = new Date(toValue.replace(" ", "T") + "Z");
     if (from >= to) throw new Error("Start date/time must be earlier than end date/time.");
     if ((to - from) > maxDays * 86400000) throw new Error("Selected range exceeds the maximum of " + maxDays + " days for this interval.");
   } else {
@@ -906,9 +906,9 @@ async function loadHistory(){
  if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
  const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
  const fromInput=document.getElementById('chartFrom').value,toInput=document.getElementById('chartTo').value;
- const from=new Date(fromInput).toISOString().slice(0,19).replace('T',' '),to=new Date(toInput).toISOString().slice(0,19).replace('T',' ');
  const interval=document.getElementById('chartInterval').value;
  if(!fromInput||!toInput){status.textContent='Select both start and end date/time.';return;}
+ const from=new Date(fromInput).toISOString().slice(0,19).replace('T',' '),to=new Date(toInput).toISOString().slice(0,19).replace('T',' ');
  if(new Date(fromInput)>=new Date(toInput)){status.textContent='Start date/time must be earlier than end date/time.';return;}
  const maxDays=interval==='day'?3650:90;
  if(new Date(toInput)-new Date(fromInput)>maxDays*86400000){status.textContent='This interval supports a maximum range of '+maxDays+' days.';return;}
@@ -1178,7 +1178,7 @@ function renderAiMarkdown(source){
   if(inCode){codeLines.push(line);continue;}
   if(!line.trim()){flushParagraph();flushList();flushQuote();continue;}
   const heading=line.match(/^#{1,3}\\s+(.+)$/);if(heading){flushParagraph();flushList();flushQuote();out.push('<h3>'+inline(heading[1])+'</h3>');continue;}
-  const bullet=line.match(/^\\s*[-*•]\\s+(.+)$/),number=line.match(/^\\s*\\d+[.)]\\s+(.+)$/);
+  const bullet=line.match(/^\\s*[-*•]\\s+(.+)$/),number=line.match(/^\\s*\d+[.)]\\s+(.+)$/);
   if(bullet||number){flushParagraph();flushQuote();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||number)[1]);continue;}
   if(/^\\s*>\\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\\s*>\\s?/,''));continue;}
   flushList();flushQuote();paragraph.push(line);
