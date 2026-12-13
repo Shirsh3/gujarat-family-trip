@@ -53,3 +53,6 @@ Push a change under `kite-mcp/` on branch `zerodha-kite-mcp-p0`, or run the work
 Set the Redirect URL to the deployed callback URL above. Keep Postback URL blank for the read-only analyst. No order-placement, modification or cancellation API is part of this project.
 
 Do not share the API secret, encryption key or access token in chat, source control, browser code, screenshots or logs.
+
+
+Deployment trigger: changes in this directory deploy only the isolated Kite MCP Worker.
