@@ -9,5 +9,12 @@
       "database_name": "gujarat-trip-reviews",
       "database_id": "6903edf4-e024-4bdd-b480-132362972180"
     }
+  ],
+  "secrets_store_secrets": [
+    {
+      "binding": "KITE_TOKEN_ENCRYPTION_KEY",
+      "store_id": "031126252c5245b181003eeddd64f264",
+      "secret_name": "KITE_TOKEN_ENCRYPTION_KEY_V1"
+    }
   ]
 }
