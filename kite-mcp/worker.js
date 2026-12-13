@@ -447,15 +447,15 @@ main{max-width:1440px;margin:26px auto;padding:0 26px}
 .page-section{display:none}.page-section.active{display:block}
 .ai-shell{padding:22px 24px;max-width:1000px;margin:0 auto}.ai-intro{color:#64748b;font-size:13px;line-height:1.65;margin:0 0 18px;max-width:760px}
 .ai-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.ai-model{display:inline-flex;align-items:center;gap:8px;color:#334155;font-size:12px;font-weight:650}.ai-model:before{content:"";width:8px;height:8px;border-radius:50%;background:#10a37f;box-shadow:0 0 0 3px #d1fae5}.ai-new-chat{background:#fff!important;color:#475569!important;border:1px solid #e2e8f0!important;padding:8px 12px!important;font-size:12px}
-.ai-thread{display:flex;flex-direction:column;gap:24px;min-height:300px;max-height:600px;overflow:auto;padding:24px 22px;background:#fff;border:1px solid #e7ebf0;border-radius:16px;scroll-behavior:smooth}
-.ai-message-row{display:flex;align-items:flex-start;gap:13px;width:100%;animation:aiFadeIn .22s ease-out}.ai-message-row.user{justify-content:flex-end}.ai-avatar{flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:750;background:#e8f5f1;color:#087f5b}.ai-message-row.user .ai-avatar{order:2;background:#e8eefc;color:#31558e}
-.ai-message{max-width:min(86%,760px);padding:2px 0;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;color:#273449;font-size:14px}.ai-message.user{background:#f1f5f9;border-radius:16px;padding:11px 15px;color:#1e293b;max-width:78%}.ai-message.assistant{align-self:flex-start;background:transparent;border:0;color:#273449}
-.ai-message.assistant p{margin:0 0 12px}.ai-message.assistant p:last-child{margin-bottom:0}.ai-message.assistant strong{font-weight:750;color:#172033}.ai-message.assistant ul,.ai-message.assistant ol{padding-left:22px;margin:8px 0 14px}.ai-message.assistant li{margin:5px 0}.ai-message.assistant h3{font-size:15px;margin:17px 0 7px;color:#172033}.ai-message.assistant code{font-family:ui-monospace,monospace;background:#f1f5f9;padding:2px 5px;border-radius:5px}
-.ai-message-actions{display:flex;gap:8px;margin-top:8px}.ai-message-actions button{background:transparent!important;color:#64748b!important;padding:5px 7px!important;font-size:11px;border:1px solid #e8edf3!important}.ai-thinking{display:flex;align-items:center;gap:5px;padding:10px 0;color:#64748b;font-size:12px}.ai-thinking i{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:aiPulse 1s infinite ease-in-out}.ai-thinking i:nth-child(2){animation-delay:.15s}.ai-thinking i:nth-child(3){animation-delay:.3s}
+.ai-thread{display:flex;flex-direction:column;gap:25px;min-height:340px;max-height:640px;overflow:auto;padding:26px 24px;background:#fff;border:1px solid #e7ebf0;border-radius:16px;scroll-behavior:smooth}
+.ai-message-row{display:flex;align-items:flex-start;gap:13px;width:100%;animation:aiFadeIn .28s ease-out}.ai-message-row.user{justify-content:flex-end}.ai-avatar{flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:750;background:#e8f5f1;color:#087f5b}.ai-message-row.user .ai-avatar{order:2;background:#e8eefc;color:#31558e}
+.ai-message{max-width:min(88%,780px);padding:2px 0;line-height:1.78;white-space:normal;overflow-wrap:anywhere;color:#273449;font-size:14px}.ai-message.user{background:#f1f5f9;border-radius:18px;padding:11px 16px;color:#1e293b;max-width:78%;white-space:pre-wrap}.ai-message.assistant{align-self:flex-start;background:transparent;border:0;color:#273449}
+.ai-message.assistant p{margin:0 0 13px}.ai-message.assistant p:last-child{margin-bottom:0}.ai-message.assistant strong{font-weight:750;color:#172033}.ai-message.assistant ul,.ai-message.assistant ol{padding-left:23px;margin:9px 0 15px}.ai-message.assistant li{margin:6px 0;padding-left:3px}.ai-message.assistant h3{font-size:15px;margin:19px 0 8px;color:#172033;font-weight:750}.ai-message.assistant h3:first-child{margin-top:0}.ai-message.assistant code{font-family:ui-monospace,monospace;background:#f1f5f9;padding:2px 5px;border-radius:5px;font-size:12px}.ai-message.assistant pre{background:#111827;color:#e5e7eb;border-radius:10px;padding:14px 16px;overflow:auto;margin:12px 0;font:12px/1.65 ui-monospace,monospace}.ai-message.assistant pre code{background:transparent;color:inherit;padding:0}.ai-message.assistant blockquote{border-left:3px solid #cbd5e1;padding:3px 0 3px 13px;margin:12px 0;color:#64748b}.ai-message.assistant a{color:#087f5b;text-decoration:underline}.ai-cursor{display:inline-block;width:7px;height:16px;margin-left:3px;vertical-align:-3px;background:#10a37f;border-radius:2px;animation:aiBlink .9s steps(2,start) infinite}
+.ai-message-actions{display:flex;gap:8px;margin-top:12px}.ai-message-actions button{background:transparent!important;color:#64748b!important;padding:5px 8px!important;font-size:11px;border:1px solid #e8edf3!important;border-radius:8px!important}.ai-message-actions button:hover{background:#f8fafc!important;color:#334155!important}.ai-thinking{display:flex;align-items:center;gap:8px;padding:8px 0;color:#64748b;font-size:12px}.ai-thinking-dots{display:flex;gap:4px}.ai-thinking i{width:6px;height:6px;border-radius:50%;background:#10a37f;animation:aiPulse 1s infinite ease-in-out}.ai-thinking i:nth-child(2){animation-delay:.15s}.ai-thinking i:nth-child(3){animation-delay:.3s}
 .ai-suggestions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}.ai-suggestions button{background:#fff!important;color:#475569!important;border:1px solid #e2e8f0!important;border-radius:20px!important;padding:8px 12px!important;font-size:12px!important;font-weight:550}.ai-suggestions button:hover{background:#f8fafc!important;border-color:#cbd5e1!important}
 .ai-composer-wrap{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 18%);padding:18px 0 4px}.ai-compose{display:flex;gap:10px;margin-top:0;align-items:flex-end;padding:9px 10px 9px 14px;border:1px solid #cbd5e1;border-radius:16px;background:#fff;box-shadow:0 5px 22px rgba(15,23,42,.06);transition:border-color .15s,box-shadow .15s}.ai-compose:focus-within{border-color:#94a3b8;box-shadow:0 0 0 3px rgba(100,116,139,.10)}.ai-compose textarea{flex:1;min-height:54px;max-height:180px;resize:vertical;padding:8px 2px;border:0;outline:0;box-shadow:none!important;font:14px/1.6 system-ui;background:transparent}.ai-compose textarea:focus{border:0;outline:0}.ai-mic{min-width:40px;height:40px;border:0;border-radius:10px;background:#f1f5f9;color:#334155;font-size:18px;cursor:pointer}.ai-mic[aria-pressed=true]{background:#fee2e2;color:#b91c1c}.ai-mic:disabled{opacity:.5;cursor:not-allowed}.ai-send{height:40px;width:42px;padding:0!important;border-radius:11px!important;background:#172033!important;display:grid;place-items:center;font-size:18px}.ai-send:disabled{opacity:.35}
 .ai-note{font-size:11px;color:#94a3b8;margin-top:10px;text-align:center}.ai-disclaimer{font-size:11px;color:#94a3b8;margin-top:9px;text-align:center}
-@keyframes aiFadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@keyframes aiPulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes aiFadeIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}@keyframes aiPulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}@keyframes aiBlink{to{visibility:hidden}}
 @media(max-width:640px){.ai-shell{padding:14px 12px}.ai-thread{padding:16px 12px;min-height:260px;max-height:55vh}.ai-message{max-width:88%;font-size:13px}.ai-compose{gap:6px;padding:7px}.ai-suggestions{gap:6px}.ai-suggestions button{font-size:11px!important}}
 .nav-link .nav-ico{width:18px;text-align:center;opacity:.85}
 button.secondary{background:#e9eef5;color:#172033}
@@ -1044,17 +1044,24 @@ document.getElementById('saveSnapshot').addEventListener('click',saveSnapshot);
 document.getElementById('refreshSnapshots').addEventListener('click',loadSnapshots);
 
 function renderAiMarkdown(source){
- const escHtml=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
- let text=escHtml(source||'');
- text=text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');
- const blocks=text.split(/\n{2,}/).map(block=>{
-  const lines=block.split('\n');
-  if(lines.every(line=>/^\s*[-*]\s+/.test(line)))return '<ul>'+lines.map(line=>'<li>'+line.replace(/^\s*[-*]\s+/,'')+'</li>').join('')+'</ul>';
-  if(lines.every(line=>/^\s*\d+[.)]\s+/.test(line)))return '<ol>'+lines.map(line=>'<li>'+line.replace(/^\s*\d+[.)]\s+/,'')+'</li>').join('')+'</ol>';
-  if(/^###?\s/.test(lines[0]))return '<h3>'+lines[0].replace(/^###?\s/,'')+'</h3>'+(lines.length>1?'<p>'+lines.slice(1).join('<br>')+'</p>':'');
-  return '<p>'+block.replace(/\n/g,'<br>')+'</p>';
- });
- return blocks.join('');
+ const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+ const inline=value=>esc(value).replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1<em>$2</em>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+ const lines=String(source||'').replace(/\r/g,'').split('\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
+ const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inline).join('<br>')+'</p>');paragraph=[];}};
+ const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
+ const flushQuote=()=>{if(quote.length){out.push('<blockquote>'+quote.map(inline).join('<br>')+'</blockquote>');quote=[];}};
+ for(const line of lines){
+  if(/^\s*```/.test(line)){flushParagraph();flushList();flushQuote();if(inCode){out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');codeLines=[];inCode=false;}else inCode=true;continue;}
+  if(inCode){codeLines.push(line);continue;}
+  if(!line.trim()){flushParagraph();flushList();flushQuote();continue;}
+  const heading=line.match(/^#{1,3}\s+(.+)$/);if(heading){flushParagraph();flushList();flushQuote();out.push('<h3>'+inline(heading[1])+'</h3>');continue;}
+  const bullet=line.match(/^\s*[-*•]\s+(.+)$/),number=line.match(/^\s*\d+[.)]\s+(.+)$/);
+  if(bullet||number){flushParagraph();flushQuote();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||number)[1]);continue;}
+  if(/^\s*>\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\s*>\s?/,''));continue;}
+  flushList();flushQuote();paragraph.push(line);
+ }
+ if(inCode)out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');
+ flushParagraph();flushList();flushQuote();return out.join('');
 }
 function appendAiMessage(role,content,options={}){
  const thread=document.getElementById('aiThread'),row=document.createElement('div'),avatar=document.createElement('div'),bubble=document.createElement('div');
@@ -1070,15 +1077,17 @@ function appendAiMessage(role,content,options={}){
 }
 function showAiThinking(){
  const thread=document.getElementById('aiThread'),row=document.createElement('div');row.id='aiThinking';row.className='ai-message-row';
- row.innerHTML='<div class="ai-avatar">✦</div><div class="ai-thinking">Thinking <i></i><i></i><i></i></div>';thread.appendChild(row);thread.scrollTop=thread.scrollHeight;
+ row.innerHTML='<div class="ai-avatar">✦</div><div class="ai-thinking"><span>Thinking</span><span class="ai-thinking-dots"><i></i><i></i><i></i></span></div>';thread.appendChild(row);thread.scrollTop=thread.scrollHeight;
 }
 async function typeAiAnswer(target,content){
- target.innerHTML='';const words=String(content).split(/(\s+)/);let current='';
- for(let i=0;i<words.length;i+=3){
-  current+=words.slice(i,i+3).join('');target.innerHTML=renderAiMarkdown(current);
+ target.innerHTML='';const cursor=document.createElement('span');cursor.className='ai-cursor';cursor.setAttribute('aria-hidden','true');
+ let current='';const tokens=String(content).match(/\S+\s*/g)||[];
+ for(let i=0;i<tokens.length;i++){
+  current+=tokens[i];target.innerHTML=renderAiMarkdown(current);target.appendChild(cursor);
   const thread=document.getElementById('aiThread');thread.scrollTop=thread.scrollHeight;
-  await new Promise(resolve=>setTimeout(resolve,18));
+  await new Promise(resolve=>setTimeout(resolve,tokens[i].length>18?34:22));
  }
+ cursor.remove();target.innerHTML=renderAiMarkdown(content);
 }
 function resetAiChat(){
  const thread=document.getElementById('aiThread');
