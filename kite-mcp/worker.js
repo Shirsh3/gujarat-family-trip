@@ -338,6 +338,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .positive{color:#07804b}.negative{color:#c0392b}.status{padding:14px 20px;color:#64748b}
 .tablewrap{overflow-x:auto}.small{font-size:12px;color:#64748b;margin:16px 2px}
 .chartbox{padding:16px 20px;min-height:280px}.chartbox svg{width:100%;height:auto;display:block;overflow:visible}
+.chart-zoom-controls{display:flex;align-items:center;gap:7px;padding:8px 20px 0}.chart-zoom-controls button{min-width:36px;height:32px;padding:0 10px;border:1px solid #d8e0ea;border-radius:7px;background:#fff;color:#172033;font-weight:700;cursor:pointer}.chart-zoom-controls button:hover{background:#f1f5f9;border-color:#94a3b8}.zoom-hint{font-size:11px;color:#64748b;margin-left:5px}#priceChart{touch-action:pan-y;cursor:crosshair}
 .indicator-selector{margin:0 0 16px;padding:18px 20px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 4px 18px rgba(15,23,42,.035)}
 .indicator-config{padding:14px 16px 16px;margin-bottom:18px;border:1px solid #e7edf5;border-radius:12px;background:linear-gradient(180deg,#fbfdff,#f7f9fc)}
 .config-heading{font-size:13px;font-weight:700;color:#334155;letter-spacing:.02em;margin-bottom:12px}
@@ -492,6 +493,7 @@ input,select{font:inherit}
 </div>
 <div id="chartLegend" class="chart-legend" aria-live="polite"></div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
+<div class="chart-zoom-controls" role="group" aria-label="Chart zoom controls"><button type="button" id="chartZoomIn" aria-label="Zoom in" title="Zoom in">＋</button><button type="button" id="chartZoomOut" aria-label="Zoom out" title="Zoom out">−</button><button type="button" id="chartZoomReset" aria-label="Reset zoom" title="Reset zoom">Reset</button><span class="zoom-hint">Scroll or pinch to zoom · Drag to pan</span></div>
 <div class="chartbox aquila-unified-chart"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Unified price and selected technical indicators chart"></svg><div id="combinedIndicatorPanel" class="unified-indicator-panel" style="display:none"><div class="label">Selected indicators</div><div id="combinedIndicatorLegend" class="panel-legend"></div><svg id="combinedIndicatorChart" viewBox="0 0 900 260" role="img" aria-label="Selected indicators aligned to the price chart"></svg></div></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
@@ -769,7 +771,8 @@ async function loadHistory(){
   }
   if(points.length<2)throw new Error('Not enough candle data for this chart.');
   const margin={top:20,right:75,bottom:42,left:72},W=900,H=360,w=W-margin.left-margin.right,h=H-margin.top-margin.bottom;
-  const g=svg.attr('viewBox','0 0 '+W+' '+H).append('g').attr('transform','translate('+margin.left+','+margin.top+')');
+  const baseTransform='translate('+margin.left+','+margin.top+')';
+  const g=svg.attr('viewBox','0 0 '+W+' '+H).append('g').attr('class','price-plot').attr('transform',baseTransform);
   const x=d3.scaleTime().domain(d3.extent(points,d=>new Date(d.date))).range([0,w]);
   const extent=d3.extent(points,d=>d.close),pad=(extent[1]-extent[0])*.08||1;
   const y=d3.scaleLinear().domain([extent[0]-pad,extent[1]+pad]).nice().range([h,0]);
@@ -827,6 +830,16 @@ async function loadHistory(){
    status.textContent=new Date(p.date).toLocaleString('en-IN')+' · Close '+money(p.close)+' · Volume '+fmt(p.volume);
   }).on('mouseleave',()=>focus.style('display','none'));
   overlay.lower();
+  // Interactive chart zoom and pan. Buttons, wheel, trackpad and touch gestures use the same D3 zoom state.
+  const zoomBehavior=d3.zoom().scaleExtent([1,12]).extent([[0,0],[W,H]]).translateExtent([[-W,-H],[W*2,H*2]]).on('zoom',event=>{
+   g.attr('transform',event.transform.toString()+' '+baseTransform);
+   focus.style('display','none');
+  });
+  svg.call(zoomBehavior).on('dblclick.zoom',null);
+  const zoomBy=factor=>svg.transition().duration(180).call(zoomBehavior.scaleBy,factor,[W/2,H/2]);
+  document.getElementById('chartZoomIn').onclick=()=>zoomBy(1.35);
+  document.getElementById('chartZoomOut').onclick=()=>zoomBy(1/1.35);
+  document.getElementById('chartZoomReset').onclick=()=>svg.transition().duration(180).call(zoomBehavior.transform,d3.zoomIdentity);
   const first=points[0],last=points[points.length-1],change=last.close-first.close,pct=first.close?100*change/first.close:0;
   status.textContent=points.length+' candles · '+interval+' · '+(pct>=0?'+':'')+pct.toFixed(2)+'% over selected period';
   document.getElementById('chartMeta').textContent='First close '+money(first.close)+' · Latest close '+money(last.close)+' · Change '+money(change)+'. Price history is not historical portfolio performance.';
