@@ -552,7 +552,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize","/api/ai/chat/reset"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize","/api/ai/chat/reset","/api/scan/summary"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
