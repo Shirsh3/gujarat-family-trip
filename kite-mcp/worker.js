@@ -1111,7 +1111,7 @@ document.getElementById('refreshSnapshots').addEventListener('click',loadSnapsho
 
 function renderAiMarkdown(source){
  const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
- const inline=value=>esc(value).replace(/\\\\*\\\\*(.+?)\\\\*\\\\*/g,'<strong>$1</strong>').replace(/(^|[^*])\\\\*([^*\\\\n]+)\\\\*(?!\\\\*)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ const inline=value=>{const parts=esc(value).split('**');return parts.map((part,i)=>i%2?'<strong>'+part+'</strong>':part).join('');};
  const lines=String(source||'').replace(/\\r/g,'').split('\\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inline).join('<br>')+'</p>');paragraph=[];}};
  const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
