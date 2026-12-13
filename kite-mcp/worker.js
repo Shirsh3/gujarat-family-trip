@@ -380,7 +380,7 @@ async function getNifty50Instruments(env) {
   const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);
   const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });
   if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty 50 scan.");
-  const lines = (await response.text()).split(/\\r?\\n/), found = new Map();
+  const lines = (await response.text()).split(/\r?\n/), found = new Map();
   for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY50_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
   return [...NIFTY50_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
 }
