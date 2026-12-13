@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "private-diary",
+  "main": "./diary-worker.js",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./diary",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash"
+  }
+}
