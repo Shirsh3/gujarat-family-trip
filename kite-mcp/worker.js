@@ -349,6 +349,15 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .config-actions .secondary{background:#e9eef5;color:#334155}
 #configStatus{font-size:12px;color:#64748b}
 .indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.preset-config{margin:0 0 14px;padding:14px 16px;border:1px solid #e5eaf1;border-radius:12px;background:#fbfcfe}
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.preset-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #e7edf4;border-radius:8px;background:#fff;font-size:12px;color:#344054}
+.preset-row span{flex:1;min-width:0;font-weight:600}
+.preset-row input[type=checkbox]{accent-color:#2563eb}
+.preset-row input[type=color]{width:34px;height:28px;padding:2px;border:1px solid #d8e0ea;border-radius:6px;background:white;cursor:pointer}
+.manual-heading{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#64748b;margin:16px 0 8px}
+.preset-help{font-size:11px;color:#64748b;margin-top:9px}
+
 .indicator-grid label{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 13px;border:1px solid #e5eaf1;border-radius:10px;background:#fbfcfe;font-size:13px;font-weight:600;color:#344054;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
 .indicator-grid label:hover{border-color:#b8c8dc;background:#f5f8fc}
 .indicator-grid label:has(input:checked){border-color:#b7cdf4;background:#f2f6ff;box-shadow:inset 0 0 0 1px rgba(37,99,235,.08)}
@@ -460,6 +469,13 @@ input,select{font:inherit}
  </div>
  <div class="config-actions"><button id="saveIndicatorConfig" type="button">Save parameters</button><button id="resetIndicatorConfig" class="secondary" type="button">Reset</button><span id="configStatus" role="status"></span></div>
 </div>
+<div class="preset-config">
+ <div class="config-heading">Indicator preset · choose defaults and colours</div>
+ <div id="indicatorPresetGrid" class="preset-grid"></div>
+ <div class="config-actions"><button id="saveIndicatorPreset" type="button">Save preset</button><button id="applyIndicatorPreset" type="button">Apply preset to chart</button><span id="presetStatus" role="status"></span></div>
+ <div class="preset-help">Save your preferred indicators and colours here. Apply the preset in one click, or use the manual checkboxes below to change the chart individually.</div>
+</div>
+<div class="manual-heading">Manual selection</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="showVwap"> VWAP</label>
 <label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="ema21" checked> EMA 21</label>
@@ -625,6 +641,23 @@ function renderPortfolioCharts(holdings){
   g.append('g').call(d3.axisLeft(y).tickSize(0));
   g.selectAll('rect').data(data).join('rect').attr('x',d=>x(Math.min(0,d.pnl))).attr('y',d=>y(d.tradingsymbol)).attr('width',d=>Math.abs(x(d.pnl)-x(0))).attr('height',y.bandwidth()).attr('fill',d=>d.pnl>=0?'#16a36a':'#dc5555');
  }
+}
+
+const INDICATOR_META=[
+ ['showVwap','VWAP','#0f766e'],['sma20','SMA','#d97706'],['ema21','EMA','#0891b2'],['showBollinger','Bollinger Bands','#0d9488'],['showIchimoku','Ichimoku Cloud','#ea5800'],['showKeltner','Keltner Channels','#64748b'],['showDonchian','Donchian Channels','#9333ea'],
+ ['showRsi','RSI','#0f766e'],['showMacd','MACD','#2563eb'],['showStoch','Stochastic','#7c3aed'],['showCci','CCI','#db2777'],['showRoc','ROC','#0891b2'],['showWilliams','Williams %R','#9333ea'],['showAtr','ATR','#0d9488'],['showAdx','ADX','#ea5800'],['showObv','OBV','#475569'],['showMfi','MFI','#16a34a']
+];
+function indicatorPreset(){
+ const saved=JSON.parse(localStorage.getItem('aquila.indicatorPreset')||'{}'),enabled=saved.enabled||{},colors=saved.colors||{};
+ return {enabled,colors:Object.fromEntries(INDICATOR_META.map(([id,,color])=>[id,colors[id]||color]))};
+}
+function indicatorColor(id){return indicatorPreset().colors[id]||'#2563eb';}
+function initIndicatorPreset(){
+ const host=document.getElementById('indicatorPresetGrid'),saved=indicatorPreset();
+ host.innerHTML=INDICATOR_META.map(([id,label])=>'<label class="preset-row"><input type="checkbox" data-preset-id="'+id+'" '+(saved.enabled[id]?'checked':'')+'><span>'+label+'</span><input type="color" data-preset-color="'+id+'" value="'+saved.colors[id]+'" aria-label="'+label+' colour"></label>').join('');
+ const collect=()=>{const enabled={},colors={};INDICATOR_META.forEach(([id])=>{enabled[id]=host.querySelector('[data-preset-id="'+id+'"]').checked;colors[id]=host.querySelector('[data-preset-color="'+id+'"]').value;});return {enabled,colors};};
+ document.getElementById('saveIndicatorPreset').addEventListener('click',()=>{localStorage.setItem('aquila.indicatorPreset',JSON.stringify(collect()));document.getElementById('presetStatus').textContent='Preset saved.';});
+ document.getElementById('applyIndicatorPreset').addEventListener('click',()=>{const preset=collect();localStorage.setItem('aquila.indicatorPreset',JSON.stringify(preset));INDICATOR_META.forEach(([id])=>{const box=document.getElementById(id);if(box)box.checked=!!preset.enabled[id];});document.getElementById('presetStatus').textContent='Preset applied to chart.';loadHistory();});
 }
 
 const INDICATOR_DEFAULTS={rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
@@ -798,6 +831,7 @@ document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
 ['sma20','showRsi','showBollinger','ema21','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 initIndicatorConfig();
+initIndicatorPreset();
 
 
 const ACCOUNT_VIEWS={
