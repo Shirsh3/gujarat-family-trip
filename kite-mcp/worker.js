@@ -402,10 +402,24 @@ async function loadResource(){
   if(!response.ok)throw new Error(result.error||'Unable to load account data.');
   const raw=result.data,arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?[raw]:[]);
   status.textContent='Updated '+new Date(result.fetchedAt).toLocaleString('en-IN')+' · '+arr.length+' record(s)';
-  if(!arr.length){summary.innerHTML='<div class="metric"><span class="label">Status</span><strong>No records</strong></div>';return;}
-  const first=arr[0]||{},keys=Object.keys(first).slice(0,7);
+  if(!arr.length){
+   const emptyCopy={
+    gtt:'No GTT triggers were returned. This is normal if you have not created any Good Till Triggered instructions in Zerodha.',
+    positions:'No open positions were returned. Your account currently has no open intraday or carry-forward positions.',
+    orders:'No orders were returned for today.',
+    trades:'No executed trades were returned for today.',
+    mutualFundHoldings:'No mutual fund units were returned by Zerodha Coin for this account.',
+    mutualFundOrders:'No mutual fund orders were returned in the available order history.',
+    mutualFundSips:'No active or paused mutual fund SIPs were returned.',
+    auctions:'No holding auctions are currently listed for this account.'
+   };
+   summary.innerHTML='<div class="metric"><span class="label">Account status</span><strong>No records</strong></div>';
+   rows.innerHTML='<tr><td colspan="8" style="padding:20px;color:#64748b">'+(emptyCopy[key]||'Zerodha returned an empty result for this section.')+'</td></tr>';
+   return;
+  }
+  const first=arr[0]||{},keys=Object.keys(first);
   const preferred=keys.filter(k=>/symbol|tradingsymbol|exchange|quantity|average_price|last_price|pnl|status|amount|folio|fund|tradingsymbol|transaction_type|order_id|price|product/i.test(k));
-  const columns=(preferred.length?preferred:keys).slice(0,6);
+  const columns=(preferred.length?preferred:keys).slice(0,8);
   summary.innerHTML='<div class="metric"><span class="label">Records</span><strong>'+arr.length+'</strong></div>';
   head.innerHTML='<tr>'+columns.map(k=>'<th>'+k.replace(/_/g,' ')+'</th>').join('')+'</tr>';
   rows.innerHTML=arr.slice(0,100).map(item=>'<tr>'+columns.map(k=>'<td>'+String(item[k]??'—').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td>').join('')+'</tr>').join('');
