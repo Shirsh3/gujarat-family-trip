@@ -339,6 +339,24 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .tablewrap{overflow-x:auto}.small{font-size:12px;color:#64748b;margin:16px 2px}
 .chartbox{padding:16px 20px;min-height:280px}.chartbox svg{width:100%;height:auto;display:block;overflow:visible}
 .indicator-selector{margin:0 0 16px;padding:18px 20px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 4px 18px rgba(15,23,42,.035)}
+.indicator-config{padding:14px 16px 16px;margin-bottom:18px;border:1px solid #e7edf5;border-radius:12px;background:linear-gradient(180deg,#fbfdff,#f7f9fc)}
+.config-heading{font-size:13px;font-weight:700;color:#334155;letter-spacing:.02em;margin-bottom:12px}
+.config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 14px}
+.config-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#64748b}
+.config-grid input{width:100%;min-width:0;padding:9px 10px;border:1px solid #d8e0ea;border-radius:8px;background:#fff;color:#172033;font:600 14px system-ui;outline:none}
+.config-grid input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.config-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.config-actions .secondary{background:#e9eef5;color:#334155}
+#configStatus{font-size:12px;color:#64748b}
+.indicator-section-title{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#64748b;margin:16px 0 8px}
+.indicator-grid label{min-height:39px;font-weight:550}
+.indicator-grid input{accent-color:#2563eb}
+.chart-legend{padding:12px 16px 14px;border-top:1px solid #edf1f6;background:#fbfcfe}
+.legend-item{padding:5px 9px;border:1px solid #e8edf4;border-radius:20px;background:#fff}
+.legend-item i{height:3px;width:19px}
+.indicator-panel{border:1px solid #e5eaf1;border-radius:12px;padding:12px 14px;margin:12px 0;background:#fff}
+.indicator-panel h4{font-size:13px;color:#334155;margin:0 0 7px}
+@media(max-width:640px){.indicator-selector{padding:12px}.config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .indicator-selector>div[style*='font-weight:600']{font-size:12px!important;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:16px 0 8px!important}
 .indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px 14px;font-size:13px;color:#334155}
 .indicator-grid label{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #edf1f6;border-radius:9px;background:#fbfcfe;transition:border-color .15s,background .15s;cursor:pointer}.indicator-grid label:hover{border-color:#93c5fd;background:#f5f9ff}.indicator-grid input{accent-color:#2563eb;width:16px;height:16px}.chart-legend{display:flex;flex-wrap:wrap;gap:9px 16px;padding:0 20px 16px;color:#475569;font-size:12px}.legend-item,.panel-legend span{display:inline-flex;align-items:center;gap:7px}.legend-item i,.panel-legend i{display:inline-block;width:17px;height:3px;border-radius:4px}.panel-legend{display:flex;gap:14px;margin:0 0 4px;font-size:11px;color:#64748b}
@@ -425,31 +443,43 @@ input,select{font:inherit}
 <select id="chartDays" aria-label="Range"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
 <select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
 <button id="loadChart" type="button">Update chart</button></div>
-<div class="indicator-selector"><div style="font-weight:600;font-size:13px;margin:12px 0 6px">Price overlays</div>
+<div class="indicator-selector">
+<div class="indicator-config">
+ <div class="config-heading">Indicator parameters</div>
+ <div class="config-grid">
+  <label>RSI period<input id="cfgRsi" type="number" min="2" max="100" value="14"></label>
+  <label>MACD fast<input id="cfgMacdFast" type="number" min="2" max="100" value="12"></label>
+  <label>MACD slow<input id="cfgMacdSlow" type="number" min="3" max="200" value="26"></label>
+  <label>MACD signal<input id="cfgMacdSignal" type="number" min="2" max="100" value="9"></label>
+  <label>Bollinger period<input id="cfgBbPeriod" type="number" min="2" max="200" value="20"></label>
+  <label>Bollinger deviation<input id="cfgBbDeviation" type="number" min="0.1" max="5" step="0.1" value="2"></label>
+  <label>SMA period<input id="cfgSma" type="number" min="2" max="200" value="20"></label>
+  <label>EMA period<input id="cfgEma" type="number" min="2" max="200" value="21"></label>
+ </div>
+ <div class="config-actions"><button id="saveIndicatorConfig" type="button">Save parameters</button><button id="resetIndicatorConfig" class="secondary" type="button">Reset</button><span id="configStatus" role="status"></span></div>
+</div>
+<div class="indicator-section-title">Price overlays</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
 <label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21" checked> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
-<label><input type="checkbox" id="showBollinger" checked> Bollinger Bands (20,2)</label><label><input type="checkbox" id="showVwap" checked>VWAP (intraday session)</label>
+<label><input type="checkbox" id="showBollinger" checked> Bollinger Bands</label><label><input type="checkbox" id="showVwap"> VWAP</label>
 <label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label>
 </div>
-<div style="font-weight:600;font-size:13px;margin:14px 0 6px">Momentum &amp; oscillators</div>
+<div class="indicator-section-title">Momentum &amp; oscillators</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="showRsi" checked> RSI 14</label><label><input type="checkbox" id="showMacd" checked> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
 <label><input type="checkbox" id="showCci"> CCI 20</label><label><input type="checkbox" id="showRoc"> ROC 12</label><label><input type="checkbox" id="showWilliams"> Williams %R 14</label>
 </div>
-<div style="font-weight:600;font-size:13px;margin:14px 0 6px">Trend, volatility &amp; volume</div>
+<div class="indicator-section-title">Trend, volatility &amp; volume</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="showAtr"> ATR 14</label><label><input type="checkbox" id="showAdx"> ADX 14</label><label><input type="checkbox" id="showObv"> OBV</label>
 <label><input type="checkbox" id="showMfi"> MFI 14</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
 </div>
 </div></div>
 <div id="chartLegend" class="chart-legend" aria-live="polite"></div>
-<div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
-
-</div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
-<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label">Relative Strength Index · 14 periods</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div><div id="extraIndicatorPanels"></div>
+<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label" id="rsiPanelTitle">Relative Strength Index</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div><div id="extraIndicatorPanels"></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -603,8 +633,26 @@ function renderPortfolioCharts(holdings){
  }
 }
 
+const INDICATOR_DEFAULTS={rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
 function indicatorConfig(){
- return {rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
+ const saved=JSON.parse(localStorage.getItem('aquila.indicatorConfig')||'{}');
+ return Object.fromEntries(Object.entries(INDICATOR_DEFAULTS).map(([k,v])=>[k,Number(saved[k])||v]));
+}
+function initIndicatorConfig(){
+ const ids={rsi:'cfgRsi',macdFast:'cfgMacdFast',macdSlow:'cfgMacdSlow',macdSignal:'cfgMacdSignal',bbPeriod:'cfgBbPeriod',bbDeviation:'cfgBbDeviation',sma:'cfgSma',ema:'cfgEma'};
+ const current=indicatorConfig();
+ for(const [key,id] of Object.entries(ids))document.getElementById(id).value=current[key];
+ document.getElementById('saveIndicatorConfig').addEventListener('click',()=>{
+  const next=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,Number(document.getElementById(id).value)]));
+  const valid=Object.entries(next).every(([k,v])=>Number.isFinite(v)&&v>0&&v<=(k==='bbDeviation'?5:200))&&next.macdFast<next.macdSlow&&Number.isInteger(next.rsi)&&Number.isInteger(next.macdFast)&&Number.isInteger(next.macdSlow)&&Number.isInteger(next.macdSignal)&&Number.isInteger(next.bbPeriod)&&Number.isInteger(next.sma)&&Number.isInteger(next.ema);
+  const status=document.getElementById('configStatus');
+  if(!valid){status.textContent='Check values; MACD fast must be lower than slow.';return;}
+  localStorage.setItem('aquila.indicatorConfig',JSON.stringify(next));status.textContent='Saved. Updating chart…';loadHistory();
+ });
+ document.getElementById('resetIndicatorConfig').addEventListener('click',()=>{
+  localStorage.removeItem('aquila.indicatorConfig');for(const [key,id] of Object.entries(ids))document.getElementById(id).value=INDICATOR_DEFAULTS[key];
+  document.getElementById('configStatus').textContent='Defaults restored.';loadHistory();
+ });
 }
 function emaSeries(points,period,key='close'){
  const alpha=2/(period+1);let value=null;
@@ -616,8 +664,8 @@ function technicalSeries(points){
  const sma=(p)=>rolling(cl,p,a=>d3.mean(a));
  const tr=points.map((p,i)=>i?Math.max(hi[i]-lo[i],Math.abs(hi[i]-cl[i-1]),Math.abs(lo[i]-cl[i-1])):hi[i]-lo[i]);
  const atr=rolling(tr,14,a=>d3.mean(a));
- const rsi=Array(n).fill(null);let ag=0,al=0;
- if(n>14){for(let i=1;i<=14;i++){const d=cl[i]-cl[i-1];ag+=Math.max(0,d);al+=Math.max(0,-d);}ag/=14;al/=14;rsi[14]=al===0?100:100-100/(1+ag/al);for(let i=15;i<n;i++){const d=cl[i]-cl[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;rsi[i]=al===0?100:100-100/(1+ag/al);}}
+ const rp=indicatorConfig().rsi,rsi=Array(n).fill(null);let ag=0,al=0;
+ if(n>rp){for(let i=1;i<=rp;i++){const d=cl[i]-cl[i-1];ag+=Math.max(0,d);al+=Math.max(0,-d);}ag/=rp;al/=rp;rsi[rp]=al===0?100:100-100/(1+ag/al);for(let i=rp+1;i<n;i++){const d=cl[i]-cl[i-1];ag=(ag*(rp-1)+Math.max(0,d))/rp;al=(al*(rp-1)+Math.max(0,-d))/rp;rsi[i]=al===0?100:100-100/(1+ag/al);}}
  const mc=indicatorConfig(),fast=emaSeries(points,mc.macdFast),slow=emaSeries(points,mc.macdSlow);
  const macd=fast.map((v,i)=>({date:v.date,value:v.value-slow[i].value}));
  const signal=emaSeries(macd.map(p=>({date:p.date,close:p.value})),mc.macdSignal).map(p=>({date:p.date,value:p.value}));
@@ -729,9 +777,9 @@ async function loadHistory(){
   }
   renderExtraIndicators(points,x,w);
   const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
-  if(document.getElementById('showRsi').checked && points.length>14){
+  if(document.getElementById('showRsi').checked && points.length>indicatorConfig().rsi){
    rsiPanel.style.display='block';
-   const period=indicatorConfig().rsi,changes=points.slice(1).map((p,i)=>p.close-points[i].close);
+   const period=indicatorConfig().rsi;document.getElementById('rsiPanelTitle').textContent='Relative Strength Index · '+period+' periods';const changes=points.slice(1).map((p,i)=>p.close-points[i].close);
    let gains=0,losses=0;for(let i=0;i<period;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
    let avgGain=gains/period,avgLoss=losses/period;
    const rsiValues=[{date:points[period].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
@@ -763,7 +811,7 @@ async function loadHistory(){
 
 function renderChartLegend(){
  const colors={price:'#2563eb',sma20:'#d97706',sma50:'#7c3aed',ema9:'#dc2626',ema21:'#0891b2',ema50:'#7c3aed',ema200:'#be185d',showBollinger:'#0d9488',showVwap:'#0f766e',showIchimoku:'#ea580c',showKeltner:'#64748b',showDonchian:'#9333ea'};
- const labels={price:'Price',sma20:'SMA 20',sma50:'SMA 50',ema9:'EMA 9',ema21:'EMA 21',ema50:'EMA 50',ema200:'EMA 200',showBollinger:'Bollinger Bands',showVwap:'VWAP',showIchimoku:'Ichimoku',showKeltner:'Keltner',showDonchian:'Donchian'};
+ const labels={price:'Price',sma20:'SMA '+indicatorConfig().sma,sma50:'SMA 50',ema9:'EMA 9',ema21:'EMA '+indicatorConfig().ema,ema50:'EMA 50',ema200:'EMA 200',showBollinger:'Bollinger Bands',showVwap:'VWAP',showIchimoku:'Ichimoku',showKeltner:'Keltner',showDonchian:'Donchian'};
  const items=[['price',true],...Object.keys(labels).filter(k=>k!=='price').map(k=>[k,document.getElementById(k)?.checked && !(k==='showVwap'&&document.getElementById('chartInterval').value==='day')])].filter(x=>x[1]);
  document.getElementById('chartLegend').innerHTML=items.map(([k])=>'<span class="legend-item"><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>').join('');
 }
@@ -773,6 +821,7 @@ document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
 ['sma20','sma50','showRsi','showBollinger','ema9','ema21','ema50','ema200','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
+initIndicatorConfig();
 
 
 const ACCOUNT_VIEWS={
