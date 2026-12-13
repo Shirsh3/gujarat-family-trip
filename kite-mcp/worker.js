@@ -43,10 +43,34 @@ function decodeBase64(value) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-async function encryptToken(token, encodedKey) {
+async function importAquilaKey(encodedKey, usages) {
+  if (!encodedKey) throw new Error("AQUILA encryption key is not configured.");
   const keyBytes = decodeBase64(encodedKey);
-  if (keyBytes.byteLength !== 32) throw new Error("Encryption key configuration is invalid.");
-  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  if (keyBytes.byteLength !== 32) throw new Error("AQUILA encryption key must decode to 32 bytes.");
+  return crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, usages);
+}
+
+async function decryptCredential(encodedValue, encodedKey) {
+  if (!encodedValue) throw new Error("Encrypted AQUILA credential is not configured.");
+  const combined = decodeBase64(encodedValue);
+  if (combined.byteLength < 29) throw new Error("Encrypted AQUILA credential is malformed.");
+  const iv = combined.slice(0, 12);
+  const ciphertext = combined.slice(12);
+  const key = await importAquilaKey(encodedKey, ["decrypt"]);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return new TextDecoder().decode(plaintext);
+}
+
+async function aquilaCredentials(env) {
+  const [apiKey, apiSecret] = await Promise.all([
+    decryptCredential(env.AQUILA_ENCRYPTED_API_KEY, env.AQUILA_CREDENTIALS_KEY),
+    decryptCredential(env.AQUILA_ENCRYPTED_API_SECRET, env.AQUILA_CREDENTIALS_KEY)
+  ]);
+  return { apiKey, apiSecret };
+}
+
+async function encryptToken(token, encodedKey) {
+  const key = await importAquilaKey(encodedKey, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -97,10 +121,10 @@ async function consumeLoginState(state, env) {
   return true;
 }
 
-async function exchangeRequestToken(requestToken, env) {
-  const checksum = await sha256Hex(env.KITE_API_KEY + requestToken + env.KITE_API_SECRET);
+async function exchangeRequestToken(requestToken, env, credentials) {
+  const checksum = await sha256Hex(credentials.apiKey + requestToken + credentials.apiSecret);
   const body = new URLSearchParams({
-    api_key: env.KITE_API_KEY,
+    api_key: credentials.apiKey,
     request_token: requestToken,
     checksum
   });
@@ -123,7 +147,7 @@ async function exchangeRequestToken(requestToken, env) {
 }
 
 async function storeSession(session, env) {
-  const encryptedToken = await encryptToken(session.access_token, env.KITE_TOKEN_ENCRYPTION_KEY);
+  const encryptedToken = await encryptToken(session.access_token, env.AQUILA_CREDENTIALS_KEY);
   const expiresAt = nextKiteExpiry();
 
   await env.KITE_DB.prepare(`
@@ -154,16 +178,17 @@ export default {
     }
 
     if (url.pathname === "/zerodha/login" && request.method === "GET") {
-      if (!env.KITE_API_KEY || !env.KITE_DB) {
-        return html("Setup incomplete", "The API key or database binding is not configured.", 503);
+      if (!env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_CREDENTIALS_KEY || !env.KITE_DB) {
+        return html("Setup incomplete", "AQUILA credentials or database binding are not configured.", 503);
       }
 
       try {
+        const credentials = await aquilaCredentials(env);
         const state = await createLoginState(env);
         const redirectParams = new URLSearchParams({ state }).toString();
         const loginUrl = new URL("https://kite.zerodha.com/connect/login");
         loginUrl.searchParams.set("v", "3");
-        loginUrl.searchParams.set("api_key", env.KITE_API_KEY);
+        loginUrl.searchParams.set("api_key", credentials.apiKey);
         loginUrl.searchParams.set("redirect_params", redirectParams);
         return Response.redirect(loginUrl.toString(), 302);
       } catch {
@@ -180,8 +205,8 @@ export default {
         return html("Zerodha login not completed", "Login was cancelled or the callback did not contain the expected parameters. Start login again.", 400);
       }
 
-      if (!env.KITE_API_KEY || !env.KITE_API_SECRET || !env.KITE_TOKEN_ENCRYPTION_KEY || !env.KITE_DB) {
-        return html("Setup incomplete", "Server-side credentials, encryption or database storage are not configured. No token has been stored.", 503);
+      if (!env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_ENCRYPTED_API_SECRET || !env.AQUILA_CREDENTIALS_KEY || !env.KITE_DB) {
+        return html("Setup incomplete", "AQUILA credentials, encryption or database storage are not configured. No token has been stored.", 503);
       }
 
       try {
@@ -190,7 +215,8 @@ export default {
           return html("Login session expired", "This login link is invalid, expired or has already been used. Start a fresh login.", 400);
         }
 
-        const session = await exchangeRequestToken(requestToken, env);
+        const credentials = await aquilaCredentials(env);
+        const session = await exchangeRequestToken(requestToken, env, credentials);
         await storeSession(session, env);
         return html("Zerodha connected", "Authentication succeeded. Your access token has been encrypted and stored. You can close this page and return to your AI Investment Analyst.");
       } catch {
