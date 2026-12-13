@@ -1,58 +1,74 @@
-# Zerodha Kite MCP — Authentication callback
+# Zerodha Kite MCP — secure authentication foundation
 
-This is a separate Cloudflare Worker in the same Cloudflare account as the Gujarat trip app. It reuses the existing D1 database, creating only the isolated `kite_sessions` table. It does not modify the Gujarat Worker or its deployment workflow.
+This is a separate Cloudflare Worker in the same Cloudflare account as the Gujarat trip app. It reuses the existing D1 database but creates only Kite-specific tables. It does not modify the Gujarat Worker or its deployment workflow.
 
-## Callback URL
-
-After the first successful deployment, register:
+## Redirect URL
 
 `https://kite-mcp-auth.shirsh3.workers.dev/zerodha/callback`
 
-Confirm the assigned Workers hostname in Cloudflare before registering it in the Zerodha Developer Portal.
+## Login
 
-## Current scope
+Open:
 
-1. Receives Zerodha's `request_token` after the user signs in at Kite.
-2. Exchanges it server-to-server using the Kite Connect checksum flow.
-3. Encrypts the daily access token with AES-GCM before storing it in the existing D1 database.
-4. Stores only the session metadata alongside the encrypted token.
+`https://kite-mcp-auth.shirsh3.workers.dev/zerodha/login`
 
-This is an authentication foundation only. Login initiation, CSRF/state validation, token decryption/read endpoints, MCP endpoints, market-data tools and portfolio tools are not implemented yet. Do not treat this starter as production-ready until those controls are added and tested.
+The Worker creates a cryptographically random state, stores only its SHA-256 hash with a five-minute expiry, and sends the state back through Kite's documented redirect_params feature. The callback validates and consumes the state before exchanging the one-time request token.
 
-## Cloudflare secrets
+## Secrets and encryption
 
-Set these secrets on the `kite-mcp-auth` Worker (never commit them):
+Configure these on the `kite-mcp-auth` Worker. Never commit them or paste them into chat.
 
-```bash
-npx wrangler secret put KITE_API_KEY
-npx wrangler secret put KITE_API_SECRET
-npx wrangler secret put KITE_TOKEN_ENCRYPTION_KEY
-```
+- `KITE_API_KEY` — Zerodha API key (Cloudflare Worker secret).
+- `KITE_API_SECRET` — Zerodha API secret (Cloudflare Worker secret).
+- `KITE_TOKEN_ENCRYPTION_KEY` — base64-encoded 32-byte AES-256-GCM key, held separately in Cloudflare Secrets Store and bound to the Worker under this name.
 
-Generate the encryption key locally as a base64-encoded 32-byte value:
+Cloudflare encrypts Worker secrets at rest. The API secret is not stored in D1 or GitHub. The access token is encrypted with AES-256-GCM before being stored in D1. The encryption key is stored separately from D1. The Worker necessarily has access to secrets in memory while processing a request.
+
+Generate the encryption key locally:
 
 ```bash
 openssl rand -base64 32
 ```
 
-Use the generated value as the input to `wrangler secret put KITE_TOKEN_ENCRYPTION_KEY`. Keep a secure backup; losing it makes previously stored tokens unreadable.
+Create an account-level secret in Cloudflare Secrets Store named `KITE_TOKEN_ENCRYPTION_KEY_V1`, then bind it in Wrangler as `KITE_TOKEN_ENCRYPTION_KEY`. Use the existing Cloudflare Secrets Store in this account. Do not put the key in GitHub, D1, source code, or chat. Keep a secure offline backup; loss of the key makes existing encrypted tokens unreadable.
 
-## Deploy
+Add the Zerodha API credentials using Wrangler:
 
-The branch workflow applies the idempotent `schema.sql` to the existing `gujarat-trip-reviews` D1 database, then deploys this separate Worker. Configure these GitHub Actions secrets:
+```bash
+cd kite-mcp
+npx wrangler secret put KITE_API_KEY
+npx wrangler secret put KITE_API_SECRET
+```
 
+These commands prompt for values without putting them in shell command history.
+
+## Token expiry
+
+Kite documents that access tokens expire at 6:00 AM India time on the next day, unless invalidated earlier. The Worker stores this expiry in UTC. A new daily login is required after expiry.
+
+## Current scope and limitations
+
+Implemented:
+- Login initiation and redirect to Kite.
+- Five-minute, single-use state validation on callback.
+- Server-side request-token exchange using Kite's documented SHA-256 checksum.
+- AES-256-GCM encryption of the access token before D1 storage.
+- Session metadata and expiry storage.
+
+Not yet implemented:
+- Authenticated session-status or token-decryption endpoint.
+- MCP transport and read-only portfolio/market-data tools.
+- Admin authentication/rate limiting for login initiation.
+- Automated key rotation workflow.
+
+This is an authentication foundation, not yet the complete AI analyst. No order placement, modification or cancellation APIs are included.
+
+## Deployment
+
+Push a change under `kite-mcp/` on branch `zerodha-kite-mcp-p0`, or run the GitHub Actions workflow manually. The workflow deploys only this Worker and applies the idempotent Kite schema to the existing D1 database.
+
+GitHub Actions secrets are used only for Cloudflare deployment credentials:
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
-The API token needs permission to deploy Workers and execute D1 commands for this account/database.
-
-Push a change under `kite-mcp/` on branch `zerodha-kite-mcp-p0`, or run the workflow manually from GitHub Actions.
-
-## Zerodha Developer Portal
-
-Set the Redirect URL to the deployed callback URL above. Keep Postback URL blank for the read-only analyst. No order-placement, modification or cancellation API is part of this project.
-
 Do not share the API secret, encryption key or access token in chat, source control, browser code, screenshots or logs.
-
-
-Deployment trigger: changes in this directory deploy only the isolated Kite MCP Worker.
