@@ -744,7 +744,7 @@ export default {
     }
 
     return json({ error: "Not found" }, 404);
-  }
+  },
   async scheduled(controller, env, ctx) { ctx.waitUntil(scheduledAquila(env)); }
 
 };
