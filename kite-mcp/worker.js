@@ -243,7 +243,17 @@ function scrubPersonalData(value) {
   .replace(/\b(?:account|acct|client|customer|demat|folio|ifsc|micr|aadhaar|aadhar|mobile|phone|email|address|dob|date of birth|pan)\s*(?:number|no\.?|id)?\s*[:#-]?\s*[A-Z0-9\/-]{4,}\b/gi,"[REDACTED PERSONAL FIELD]")
   .replace(/\b\d{9,18}\b/g,"[REDACTED NUMBER]");
 }
-async function summarizeAquilaSignals(env, body) {\n  const signals = Array.isArray(body?.signals) ? body.signals.slice(0, 50) : [];\n  const clean = signals.filter(x => /^[A-Z0-9&._-]{1,30}$/.test(String(x?.ticker || ""))).map(x => ({ ticker: String(x.ticker), matched: Math.max(0, Math.min(5, Number(x.matched) || 0)), rsi: Number.isFinite(Number(x.rsi)) ? Number(x.rsi) : null, conditions: Array.isArray(x.conditions) ? x.conditions.filter(v => ["RSI","MACD","EMA","Bollinger","VWAP"].includes(v)).slice(0,5) : [] }));\n  if (!clean.length) return { summary: "No matching tickers", tickers: [], generatedAt: new Date().toISOString() };\n  const instructions = "You are AQUILA, a read-only technical-signal summarizer. Rank the supplied matching tickers by strongest indicator confluence (more matched conditions first). Return ONLY ticker symbols, comma-separated, maximum five tickers. Do not include prices, reasons, prose, markdown, or investment advice. Never add a ticker not supplied. If input is empty return NONE.";\n  const output = await callAquilaText(env, instructions, JSON.stringify(clean), 80);\n  const allowed = new Set(clean.map(x => x.ticker));\n  const tickers = [...new Set(output.toUpperCase().match(/[A-Z0-9&._-]{1,30}/g) || [])].filter(x => allowed.has(x)).slice(0,5);\n  return { summary: tickers.length ? tickers.join(", ") : "No matching tickers", tickers, generatedAt: new Date().toISOString() };\n}\nasync function askAquilaAI(env, body) {
+async function summarizeAquilaSignals(env, body) {
+  const signals = Array.isArray(body?.signals) ? body.signals.slice(0, 50) : [];
+  const clean = signals.filter(x => /^[A-Z0-9&._-]{1,30}$/.test(String(x?.ticker || ""))).map(x => ({ ticker: String(x.ticker), matched: Math.max(0, Math.min(5, Number(x.matched) || 0)), rsi: Number.isFinite(Number(x.rsi)) ? Number(x.rsi) : null, conditions: Array.isArray(x.conditions) ? x.conditions.filter(v => ["RSI","MACD","EMA","Bollinger","VWAP"].includes(v)).slice(0,5) : [] }));
+  if (!clean.length) return { summary: "No matching tickers", tickers: [], generatedAt: new Date().toISOString() };
+  const instructions = "You are AQUILA, a read-only technical-signal summarizer. Rank the supplied matching tickers by strongest indicator confluence (more matched conditions first). Return ONLY ticker symbols, comma-separated, maximum five tickers. Do not include prices, reasons, prose, markdown, or investment advice. Never add a ticker not supplied. If input is empty return NONE.";
+  const output = await callAquilaText(env, instructions, JSON.stringify(clean), 80);
+  const allowed = new Set(clean.map(x => x.ticker));
+  const tickers = [...new Set(output.toUpperCase().match(/[A-Z0-9&._-]{1,30}/g) || [])].filter(x => allowed.has(x)).slice(0,5);
+  return { summary: tickers.length ? tickers.join(", ") : "No matching tickers", tickers, generatedAt: new Date().toISOString() };
+}
+async function askAquilaAI(env, body) {
  const question=String(body?.question||"").trim();if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
  const live=await getPortfolioHoldings(env);
  const portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl})),totals:live.totals};
