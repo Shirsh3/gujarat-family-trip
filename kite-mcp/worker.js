@@ -164,6 +164,25 @@ const READ_ONLY_ENDPOINTS = {
   auctions: () => ["/portfolio/holdings/auctions", {}]
 };
 
+
+function indiaDateKey(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+async function savePortfolioSnapshot(env) {
+  const portfolio = await getPortfolioHoldings(env);
+  const snapshotDate = indiaDateKey();
+  await env.KITE_DB.prepare(
+    "INSERT INTO aquila_portfolio_snapshots (snapshot_date, invested_value, current_value, pnl, holdings_count, created_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(snapshot_date) DO UPDATE SET invested_value = excluded.invested_value, current_value = excluded.current_value, pnl = excluded.pnl, holdings_count = excluded.holdings_count, created_at = CURRENT_TIMESTAMP"
+  ).bind(snapshotDate, portfolio.totals.investedValue, portfolio.totals.currentValue, portfolio.totals.pnl, portfolio.holdingsCount).run();
+  return { snapshotDate, ...portfolio.totals, holdingsCount: portfolio.holdingsCount };
+}
+async function getPortfolioSnapshots(env) {
+  const result = await env.KITE_DB.prepare(
+    "SELECT snapshot_date, invested_value, current_value, pnl, holdings_count FROM aquila_portfolio_snapshots ORDER BY snapshot_date ASC LIMIT 730"
+  ).all();
+  return { snapshots: result.results || [], fetchedAt: new Date().toISOString() };
+}
+
 async function getPortfolioHoldings(env) {
   const credentials = await aquilaCredentials(env);
   const accessToken = await getStoredAccessToken(env);
@@ -549,7 +568,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && request.method === "GET") {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname === "/api/portfolio/snapshot" && request.method === "POST"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
@@ -557,6 +576,18 @@ export default {
         return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
       }
 
+
+      if (url.pathname === "/api/portfolio/snapshots" && request.method === "GET") {
+        try { return json(await getPortfolioSnapshots(env)); }
+        catch { return json({ error: "Unable to load saved portfolio snapshots." }, 502); }
+      }
+      if (url.pathname === "/api/portfolio/snapshot" && request.method === "POST") {
+        try { return json(await savePortfolioSnapshot(env)); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : "Unable to save portfolio snapshot.";
+          return json({ error: message }, message.includes("expired") || message.includes("reconnect") ? 401 : 502);
+        }
+      }
 
       if (url.pathname.startsWith("/api/zerodha/")) {
         const key = url.pathname.slice("/api/zerodha/".length);
