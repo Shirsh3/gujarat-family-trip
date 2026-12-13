@@ -209,7 +209,7 @@ async function callAquilaText(env, instructions, input, maxTokens=700) {
 async function summarizeAquilaChat(env, body) {
   const messages=Array.isArray(body?.messages)?body.messages.slice(-24):[];
   if(!messages.length)throw new Error("There is no conversation to summarize.");
-  const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,3000)).join("\n");
+  const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+scrubPersonalData(String(m.content||"").slice(0,3000))).join("\n");
   const instructions="Create a compact memory summary for an ongoing investment-assistant conversation. Preserve the user's goals, preferences, constraints, important facts, unresolved questions and conclusions. Distinguish user-provided facts from assumptions. Do not invent financial data or give advice. Output plain text, ideally under 220 words, so it can be supplied as context in the next chat turns.";
   const summary=await callAquilaText(env,instructions,transcript,350);
   return {summary,createdAt:new Date().toISOString()};
@@ -229,23 +229,32 @@ async function saveAquilaChat(env,chat) {
  return getAquilaChat(env);
 }
 async function summarizeAquilaMessages(env,messages) {
- const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,3000)).join("\n");
+ const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+scrubPersonalData(String(m.content||"").slice(0,3000))).join("\n");
  return callAquilaText(env,"Create a compact memory summary for an ongoing investment-assistant conversation. Preserve goals, preferences, constraints, important facts, unresolved questions and conclusions. Distinguish user-provided facts from assumptions. Do not invent financial data. Output plain text under 220 words.",transcript,350);
+}
+function scrubPersonalData(value) {
+ return String(value||"")
+  .replace(/[A-Z]{5}[0-9]{4}[A-Z]/gi,"[REDACTED PAN]")
+  .replace(/\b(?:\d[ -]*?){12}\b/g,"[REDACTED ID]")
+  .replace(/\b\d{10}\b/g,"[REDACTED PHONE]")
+  .replace(/\b(?:\+91[ -]?)?[6-9]\d{9}\b/g,"[REDACTED PHONE]")
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[REDACTED EMAIL]")
+  .replace(/\b[a-z0-9._-]+@[a-z0-9.-]+\b/gi,"[REDACTED UPI]")
+  .replace(/\b(?:account|acct|client|customer|demat|folio|ifsc|micr|aadhaar|aadhar|mobile|phone|email|address|dob|date of birth|pan)\s*(?:number|no\.?|id)?\s*[:#-]?\s*[A-Z0-9\/-]{4,}\b/gi,"[REDACTED PERSONAL FIELD]")
+  .replace(/\b\d{9,18}\b/g,"[REDACTED NUMBER]");
 }
 async function askAquilaAI(env, body) {
  const question=String(body?.question||"").trim();if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
- const mode=body?.mode==="demo"?"demo":"live";let portfolio;
- if(mode==="demo"){const supplied=Array.isArray(body?.holdings)?body.holdings.slice(0,100):[];portfolio={mode:"DEMO — simulated sample data, not a real account",holdings:supplied.map(h=>({symbol:String(h.tradingsymbol||"").slice(0,30),exchange:String(h.exchange||"").slice(0,8),quantity:Number(h.quantity)||0,averagePrice:Number(h.averagePrice)||0,lastPrice:Number(h.lastPrice)||0,currentValue:Number(h.currentValue)||0,pnl:Number(h.pnl)||0}))};}
- else{const live=await getPortfolioHoldings(env);let positions=[];try{positions=await kiteGet(env,"/portfolio/positions",{});}catch{}portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl})),totals:live.totals,positions:positions?.net||[]};}
+ const live=await getPortfolioHoldings(env);
+ const portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl})),totals:live.totals};
  const chat=await getAquilaChat(env),history=chat.messages.slice(-12);
- const instructions=["You are AQUILA AI Analyst, an educational, read-only investment research assistant.","Use supplied portfolio context and conversation memory. Treat prior conversation as context, not verified financial data unless confirmed by current portfolio.","Use only supplied portfolio context for account-specific facts. Distinguish live from demo data and state when data is missing.","Explain holdings, allocation, concentration, gains/losses, risks and investing concepts. Do not invent sectors, prices, fundamentals, news, forecasts or missing metrics.","Never place or claim to execute orders. Do not guarantee returns or give categorical buy/sell instructions; present balanced considerations and risks.","For personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.","Do not expose credentials, tokens or account identifiers. Keep responses clear and practical."].join("\n");
- const input=["PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio),chat.summary?"CONVERSATION MEMORY SUMMARY:\n"+chat.summary:"",history.length?"RECENT CONVERSATION:\n"+history.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,2500)).join("\n"):"","LATEST USER QUESTION:\n"+question].filter(Boolean).join("\n\n");
+ const instructions=["You are AQUILA AI Analyst, an educational, read-only investment research assistant.","Use supplied live portfolio context and conversation memory. Treat prior conversation as context, not verified financial data unless confirmed by current portfolio.","Use only supplied portfolio context for account-specific facts. Distinguish live data from missing metrics.","Explain holdings, allocation, concentration, gains/losses, risks and investing concepts. Do not invent sectors, prices, fundamentals, news, forecasts or missing metrics.","Never place or claim to execute orders. Do not guarantee returns or give categorical buy/sell instructions; present balanced considerations and risks.","For personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.","Personal identifiers have been removed from user text. Never ask for or infer personal identifiers. Do not expose credentials, tokens or account identifiers. Keep responses clear and practical."].join("\n");
+ const input=["PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio),chat.summary?"CONVERSATION MEMORY SUMMARY:\n"+scrubPersonalData(chat.summary):"",history.length?"RECENT CONVERSATION:\n"+history.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+scrubPersonalData(String(m.content||"").slice(0,2500))).join("\n"):"","LATEST USER QUESTION:\n"+scrubPersonalData(question)].filter(Boolean).join("\n\n");
  const answer=await callAquilaText(env,instructions,input,900);
  chat.messages.push({role:"user",content:question,at:new Date().toISOString()},{role:"assistant",content:answer,at:new Date().toISOString()});chat.messages=chat.messages.slice(-24);chat.exchangeCount+=1;let memoryUpdated=false;
  if(chat.exchangeCount%10===0&&chat.messages.length>4){try{chat.summary=await summarizeAquilaMessages(env,chat.messages.slice(0,-4));chat.messages=chat.messages.slice(-4);memoryUpdated=true;}catch(error){console.warn("AQUILA memory summary failed:",error);}}
- const saved=await saveAquilaChat(env,chat);return {answer,mode,fetchedAt:new Date().toISOString(),chat:saved,memoryUpdated};
+ const saved=await saveAquilaChat(env,chat);return {answer,mode:"live",fetchedAt:new Date().toISOString(),chat:saved,memoryUpdated};
 }
-
 async function ensureDefaultWatchlist(env) {
   let row=await env.KITE_DB.prepare("SELECT id FROM aquila_watchlists ORDER BY id LIMIT 1").first();
   if(!row){await env.KITE_DB.prepare("INSERT INTO aquila_watchlists(name) VALUES ('My Watchlist')").run();row=await env.KITE_DB.prepare("SELECT id FROM aquila_watchlists ORDER BY id LIMIT 1").first();}
