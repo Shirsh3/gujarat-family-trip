@@ -181,6 +181,47 @@ async function getPortfolioHoldings(env) {
   };
 }
 
+
+async function getHistoricalPrices(env, symbol, exchange, days) {
+  if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^(NSE|BSE)$/.test(exchange)) {
+    throw new Error("Invalid instrument selection.");
+  }
+  const safeDays = Math.min(365, Math.max(30, Number(days) || 90));
+  const instrumentResponse = await fetch("https://api.kite.trade/instruments/" + exchange, {
+    headers: {
+      "X-Kite-Version": "3",
+      "Authorization": "token " + (await aquilaCredentials(env)).apiKey + ":" + (await getStoredAccessToken(env))
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!instrumentResponse.ok) throw new Error("Unable to retrieve Zerodha instrument list.");
+  const csv = await instrumentResponse.text();
+  const instrumentLine = csv.split(/\r?\n/).find((line) => {
+    const fields = line.split(",");
+    return fields[2] === symbol && fields[11] === exchange && fields[9] === "EQ";
+  });
+  if (!instrumentLine) throw new Error("Historical chart is available only for listed equity instruments.");
+  const instrumentToken = instrumentLine.split(",")[0];
+  const to = new Date();
+  const from = new Date(to.getTime() - safeDays * 86400000);
+  const params = new URLSearchParams({ from: from.toISOString().slice(0,10), to: to.toISOString().slice(0,10), interval: "day" });
+  const credentials = await aquilaCredentials(env);
+  const accessToken = await getStoredAccessToken(env);
+  const historyResponse = await fetch("https://api.kite.trade/instruments/historical/" + instrumentToken + "/day?" + params, {
+    headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken },
+    signal: AbortSignal.timeout(15000)
+  });
+  const payload = await historyResponse.json().catch(() => null);
+  if (!historyResponse.ok || payload?.status !== "success" || !Array.isArray(payload?.data?.candles)) {
+    throw new Error("Unable to fetch historical prices. Check that historical data is enabled for your Zerodha API app.");
+  }
+  return {
+    symbol, exchange, days: safeDays,
+    candles: payload.data.candles.map((c) => ({ date: c[0], close: Number(c[4]) })),
+    fetchedAt: new Date().toISOString()
+  };
+}
+
 function portfolioDashboardHtml() {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -202,6 +243,14 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 <div class="card"><div class="label">Invested value</div><div class="value" id="invested">—</div></div>
 <div class="card"><div class="label">Total P&amp;L</div><div class="value" id="pnl">—</div><div class="label" id="count"></div></div>
 </div>
+<section style="margin-bottom:18px"><h2>Historical price chart</h2><div style="padding:18px 20px">
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+<select id="chartSymbol" aria-label="Holding" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;min-width:180px"></select>
+<select id="chartDays" aria-label="Chart range" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
+<button id="loadChart" type="button">Load chart</button></div>
+<div id="chartStatus" class="status" style="padding:8px 0">Load holdings to choose a stock.</div>
+<div style="width:100%;overflow:hidden"><svg id="priceChart" viewBox="0 0 900 300" role="img" aria-label="Historical daily closing prices" style="width:100%;height:auto;display:block"></svg></div>
+<div id="chartMeta" class="small"></div></div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
@@ -224,10 +273,44 @@ async function load(){
    '<td>'+fmt(h.quantity)+'</td><td>'+money(h.averagePrice)+'</td><td>'+money(h.lastPrice)+'</td><td>'+money(h.currentValue)+'</td>'+
    '<td class="'+(h.pnl>=0?'positive':'negative')+'">'+money(h.pnl)+'</td></tr>').join('');
   status.textContent=data.holdingsCount?'Showing '+data.holdingsCount+' holdings.':'No equity holdings found.';
+  const chartSelect=document.getElementById('chartSymbol');
+  const previous=chartSelect.value;
+  chartSelect.innerHTML=data.holdings.map(h=>'<option value="'+encodeURIComponent(h.exchange+'|'+h.tradingsymbol)+'">'+String(h.tradingsymbol).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' ('+h.exchange+')</option>').join('');
+  if(previous && [...chartSelect.options].some(o=>o.value===previous)) chartSelect.value=previous;
+  if(data.holdings.length) await loadHistory();
+
   document.getElementById('updated').textContent='Last refreshed: '+new Date(data.fetchedAt).toLocaleString('en-IN')+'. Values are based on Zerodha holdings data. Read-only utility.';
  }catch(error){status.textContent=error.message;document.getElementById('rows').innerHTML='';}
  finally{button.disabled=false;}
 }
+
+async function loadHistory(){
+ const status=document.getElementById('chartStatus'),svg=document.getElementById('priceChart');
+ const selected=document.getElementById('chartSymbol').value;
+ if(!selected){status.textContent='No equity holdings available for charting.';svg.innerHTML='';return;}
+ const [exchange,symbol]=selected.split('|');
+ const days=document.getElementById('chartDays').value;
+ status.textContent='Loading historical daily prices…';svg.innerHTML='';
+ try{
+  const response=await fetch('/api/portfolio/history?symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days,{cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load chart.');
+  const points=data.candles||[];if(points.length<2)throw new Error('Not enough historical price points to draw a chart.');
+  const values=points.map(p=>p.close),min=Math.min(...values),max=Math.max(...values),pad=(max-min)*.12||1;
+  const x=i=>48+i*(820/(points.length-1)),y=v=>260-((v-(min-pad))/(max-min+2*pad))*220;
+  const poly=points.map((p,i)=>x(i).toFixed(1)+','+y(p.close).toFixed(1)).join(' ');
+  const first=points[0],last=points[points.length-1],change=last.close-first.close,percent=first.close?change/first.close*100:0;
+  svg.innerHTML='<line x1="48" y1="40" x2="48" y2="260" stroke="#cbd5e1"/><line x1="48" y1="260" x2="870" y2="260" stroke="#cbd5e1"/>'+
+   '<polyline points="'+poly+'" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+
+   '<text x="48" y="24" fill="#64748b" font-size="14">'+money(max)+'</text><text x="48" y="286" fill="#64748b" font-size="14">'+new Date(first.date).toLocaleDateString('en-IN')+'</text>'+
+   '<text x="870" y="286" text-anchor="end" fill="#64748b" font-size="14">'+new Date(last.date).toLocaleDateString('en-IN')+'</text>';
+  status.textContent=points.length+' daily closing-price points · '+days+' day range';
+  document.getElementById('chartMeta').textContent='First close: '+money(first.close)+' · Latest close: '+money(last.close)+' · Price change: '+money(change)+' ('+percent.toFixed(2)+'%). This is the stock price history, not historical portfolio value or returns.';
+ }catch(error){status.textContent=error.message;document.getElementById('chartMeta').textContent='';}
+}
+document.getElementById('loadChart').addEventListener('click',loadHistory);
+document.getElementById('chartSymbol').addEventListener('change',loadHistory);
+document.getElementById('chartDays').addEventListener('change',loadHistory);
+
 document.getElementById('refresh').addEventListener('click',load);load();
 </script></body></html>`;
 }
@@ -332,6 +415,19 @@ export default {
 
       if (!env.KITE_DB || !env.AQUILA_CREDENTIALS_KEY || !env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_ENCRYPTED_API_SECRET) {
         return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
+      }
+
+      if (url.pathname === "/api/portfolio/history") {
+        try {
+          const symbol = url.searchParams.get("symbol") || "";
+          const exchange = url.searchParams.get("exchange") || "NSE";
+          const days = url.searchParams.get("days") || "90";
+          return json(await getHistoricalPrices(env, symbol, exchange, days));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Unable to load historical prices.";
+          const status = message.includes("expired") || message.includes("reconnect") ? 401 : 502;
+          return json({ error: message }, status);
+        }
       }
 
       if (url.pathname === "/dashboard") {
