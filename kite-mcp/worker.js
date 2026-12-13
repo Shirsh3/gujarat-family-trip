@@ -450,6 +450,26 @@ input,select{font:inherit}
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
 
+
+const DEMO_ACCOUNT_DATA={
+ positions:[{tradingsymbol:'RELIANCE',exchange:'NSE',product:'CNC',quantity:20,overnight_quantity:20,average_price:2480,last_price:2615,pnl:2700},{tradingsymbol:'TCS',exchange:'NSE',product:'CNC',quantity:12,overnight_quantity:12,average_price:3820,last_price:4010,pnl:2280}],
+ profile:{user_name:'Demo Investor',user_id:'DEMO123',email:'demo@example.invalid',user_type:'individual',broker:'ZERODHA',exchanges:['NSE','BSE','NFO'],products:['CNC','MIS','NRML'],order_types:['LIMIT','MARKET','SL','SL-M']},
+ margins:{equity:{enabled:true,net:125000,available:{cash:125000,collateral:0},utilised:{debits:0}},commodity:{enabled:false,net:0}},
+ orders:[{order_id:'DEMO-ORD-001',tradingsymbol:'RELIANCE',transaction_type:'BUY',quantity:5,price:2600,average_price:2598,status:'COMPLETE',order_timestamp:'2026-12-12 10:15:00'},{order_id:'DEMO-ORD-002',tradingsymbol:'TCS',transaction_type:'SELL',quantity:2,price:4020,average_price:4018,status:'COMPLETE',order_timestamp:'2026-12-12 11:32:00'}],
+ trades:[{trade_id:'DEMO-TRD-001',order_id:'DEMO-ORD-001',tradingsymbol:'RELIANCE',exchange:'NSE',transaction_type:'BUY',quantity:5,average_price:2598,fill_timestamp:'2026-12-12 10:15:12'},{trade_id:'DEMO-TRD-002',order_id:'DEMO-ORD-002',tradingsymbol:'TCS',exchange:'NSE',transaction_type:'SELL',quantity:2,average_price:4018,fill_timestamp:'2026-12-12 11:32:08'}],
+ mutualFundHoldings:[{tradingsymbol:'NIFTYBEES',folio:'DEMO-FOLIO-01',quantity:150,average_price:245,last_price:262,pnl:2550}],
+ mutualFundOrders:[{order_id:'DEMO-MF-001',tradingsymbol:'NIFTYBEES',transaction_type:'BUY',amount:10000,status:'COMPLETED',order_timestamp:'2026-12-10'}],
+ mutualFundSips:[{sip_id:'DEMO-SIP-01',tradingsymbol:'NIFTYBEES',instalment_amount:5000,frequency:'MONTHLY',status:'ACTIVE',next_instalment:'2027-01-05'}],
+ gtt:[{id:'DEMO-GTT-01',type:'single',status:'active',created:'2026-12-01',expires_at:'2027-03-01'}],
+ auctions:[]
+};
+const DEMO_WATCHLIST=[
+ {id:'d1',tradingsymbol:'RELIANCE',exchange:'NSE',last:2615,change:1.25,open:2580,high:2630,low:2572,volume:4523100},
+ {id:'d2',tradingsymbol:'TCS',exchange:'NSE',last:4010,change:-0.42,open:4035,high:4050,low:3988,volume:1287000},
+ {id:'d3',tradingsymbol:'INFY',exchange:'NSE',last:1565,change:0.88,open:1548,high:1574,low:1542,volume:3921000},
+ {id:'d4',tradingsymbol:'HDFCBANK',exchange:'NSE',last:1642,change:1.12,open:1621,high:1650,low:1615,volume:2876000}
+];
+
 const DEMO_HOLDINGS=[
  {tradingsymbol:'RELIANCE',exchange:'NSE',quantity:20,averagePrice:2480,lastPrice:2615,currentValue:52300,pnl:2700,instrumentToken:'',},
  {tradingsymbol:'TCS',exchange:'NSE',quantity:12,averagePrice:3820,lastPrice:4010,currentValue:48120,pnl:2280,instrumentToken:''},
@@ -665,12 +685,16 @@ async function loadResource(){
  status.textContent='Fetching '+config.title.toLowerCase()+' from Zerodha…';
  summary.innerHTML='';head.innerHTML='';rows.innerHTML='';
  try{
-  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.error||'Zerodha could not return this view.');
-  const raw=result.data;
+  let raw;
+  if(isDemo()) raw=DEMO_ACCOUNT_DATA[key];
+  else {
+   const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'});
+   const result=await response.json();
+   if(!response.ok)throw new Error(result.error||'Zerodha could not return this view.');
+   raw=result.data;
+  }
   const arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?[raw]:[]);
-  status.textContent=config.title+' · Updated '+new Date(result.fetchedAt).toLocaleString('en-IN');
+  status.textContent=config.title+' · '+(isDemo()?'SIMULATED SAMPLE DATA':'Updated '+new Date().toLocaleString('en-IN'));
   if(!arr.length){
    summary.innerHTML='<div class="metric"><span class="label">Result</span><strong>Nothing to display</strong></div>';
    rows.innerHTML='<tr><td colspan="8" style="padding:20px;color:#475569;line-height:1.6">'+config.empty+'</td></tr>';
@@ -739,23 +763,34 @@ async function searchInstrumentsUI(){
  if(q.length<2){status.textContent='Enter at least two characters.';return;}
  status.textContent='Searching Zerodha instruments…';head.innerHTML='';rows.innerHTML='';
  try{
-  const response=await fetch('/api/instruments/search?q='+encodeURIComponent(q)+'&exchange='+exchange,{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Instrument search failed.');
-  status.textContent=data.results.length+' matching instruments. Select Add to Watchlist.';
+  let results;
+  if(isDemo()){
+   results=['RELIANCE','TCS','INFY','HDFCBANK','ICICIBANK','ITC','BHARTIARTL','NIFTYBEES'].filter(s=>s.includes(q.toUpperCase())).map((s,i)=>({instrumentToken:String(1000+i),tradingsymbol:s,name:s,exchange,segment:'EQ',instrumentType:'EQ'}));
+  }else{
+   const response=await fetch('/api/instruments/search?q='+encodeURIComponent(q)+'&exchange='+exchange,{cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Instrument search failed.');
+   results=data.results;
+  }
+  status.textContent=results.length+' matching instruments. '+(isDemo()?'Demo search results.':'Select Add to Watchlist.');
   head.innerHTML='<tr><th>Symbol</th><th>Name</th><th>Exchange</th><th>Type</th><th></th></tr>';
-  rows.innerHTML=data.results.map(x=>'<tr><td><strong>'+esc(x.tradingsymbol)+'</strong></td><td>'+esc(x.name)+'</td><td>'+esc(x.exchange)+'</td><td>'+esc(x.instrumentType||x.segment)+'</td><td><button type="button" data-add="'+esc(x.instrumentToken)+'" data-symbol="'+esc(x.tradingsymbol)+'" data-exchange="'+esc(x.exchange)+'">Add</button></td></tr>').join('');
+  rows.innerHTML=results.map(x=>'<tr><td><strong>'+esc(x.tradingsymbol)+'</strong></td><td>'+esc(x.name)+'</td><td>'+esc(x.exchange)+'</td><td>'+esc(x.instrumentType||x.segment)+'</td><td><button type="button" data-add="'+esc(x.instrumentToken)+'" data-symbol="'+esc(x.tradingsymbol)+'" data-exchange="'+esc(x.exchange)+'">Add</button></td></tr>').join('');
  }catch(error){status.textContent=error.message;}
 }
 async function loadWatchlist(){
  const status=document.getElementById('watchStatus'),rows=document.getElementById('watchRows');
  status.textContent='Refreshing quotes…';rows.innerHTML='';
  try{
-  const response=await fetch('/api/watchlist',{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Unable to load watchlist.');
-  status.textContent=data.items.length+' instruments · Last refreshed '+new Date(data.fetchedAt).toLocaleTimeString('en-IN');
-  if(!data.items.length){rows.innerHTML='<tr><td colspan="8" style="padding:18px;color:#64748b">Your watchlist is empty. Search for an instrument above and add it.</td></tr>';return;}
-  rows.innerHTML=data.items.map(item=>{
-   const q=item.quote||{},last=q.last_price,ohlc=q.ohlc||{},change=last!=null&&ohlc.close?100*(last-ohlc.close)/ohlc.close:null;
+  let items;
+  if(isDemo()) items=DEMO_WATCHLIST;
+  else {
+   const response=await fetch('/api/watchlist',{cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Unable to load watchlist.');
+   items=data.items;
+  }
+  status.textContent=items.length+' instruments · '+(isDemo()?'SIMULATED SAMPLE QUOTES':'Last refreshed '+new Date().toLocaleTimeString('en-IN'));
+  if(!items.length){rows.innerHTML='<tr><td colspan="8" style="padding:18px;color:#64748b">Your watchlist is empty. Search for an instrument above and add it.</td></tr>';return;}
+  rows.innerHTML=items.map(item=>{
+   const q=isDemo()?{last_price:item.last,ohlc:{open:item.open,high:item.high,low:item.low,close:item.last/(1+item.change/100)},volume:item.volume}:item.quote||{},last=q.last_price,ohlc=q.ohlc||{},change=last!=null&&ohlc.close?100*(last-ohlc.close)/ohlc.close:null;
    return '<tr><td><strong>'+esc(item.tradingsymbol)+'</strong><div class="label">'+esc(item.exchange)+'</div></td><td>'+ (last==null?'—':money(last))+'</td><td class="'+(change==null?'':change>=0?'positive':'negative')+'">'+(change==null?'—':(change>=0?'+':'')+change.toFixed(2)+'%')+'</td><td>'+money(ohlc.open)+'</td><td>'+money(ohlc.high)+'</td><td>'+money(ohlc.low)+'</td><td>'+fmt(q.volume||0)+'</td><td><button type="button" data-remove="'+item.id+'">Remove</button></td></tr>';
   }).join('');
  }catch(error){status.textContent=error.message;}
