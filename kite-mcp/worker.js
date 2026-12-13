@@ -192,6 +192,7 @@ async function getPortfolioHoldings(env) {
     return {
       tradingsymbol: item.tradingsymbol,
       exchange: item.exchange,
+      instrumentToken: item.instrument_token || null,
       quantity,
       averagePrice,
       lastPrice,
@@ -219,42 +220,21 @@ async function getPortfolioHoldings(env) {
 }
 
 
-async function getHistoricalPrices(env, symbol, exchange, days) {
-  if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^(NSE|BSE)$/.test(exchange)) {
-    throw new Error("Invalid instrument selection.");
+async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day") {
+  if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
+    throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
   }
-  const safeDays = Math.min(365, Math.max(30, Number(days) || 90));
-  const instrumentResponse = await fetch("https://api.kite.trade/instruments/" + exchange, {
-    headers: {
-      "X-Kite-Version": "3",
-      "Authorization": "token " + (await aquilaCredentials(env)).apiKey + ":" + (await getStoredAccessToken(env))
-    },
-    signal: AbortSignal.timeout(15000)
-  });
-  if (!instrumentResponse.ok) throw new Error("Unable to retrieve Zerodha instrument list.");
-  const csv = await instrumentResponse.text();
-  const instrumentLine = csv.split(/\r?\n/).find((line) => {
-    const fields = line.split(",");
-    return fields[2] === symbol && fields[11] === exchange && fields[9] === "EQ";
-  });
-  if (!instrumentLine) throw new Error("Historical chart is available only for listed equity instruments.");
-  const instrumentToken = instrumentLine.split(",")[0];
+  const allowedIntervals = new Set(["minute", "5minute", "15minute", "30minute", "60minute", "day"]);
+  if (!allowedIntervals.has(interval)) throw new Error("Unsupported chart interval.");
+  const safeDays = Math.min(interval === "day" ? 3650 : 90, Math.max(1, Number(days) || 90));
   const to = new Date();
   const from = new Date(to.getTime() - safeDays * 86400000);
-  const params = new URLSearchParams({ from: from.toISOString().slice(0,10), to: to.toISOString().slice(0,10), interval: "day" });
-  const credentials = await aquilaCredentials(env);
-  const accessToken = await getStoredAccessToken(env);
-  const historyResponse = await fetch("https://api.kite.trade/instruments/historical/" + instrumentToken + "/day?" + params, {
-    headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken },
-    signal: AbortSignal.timeout(15000)
-  });
-  const payload = await historyResponse.json().catch(() => null);
-  if (!historyResponse.ok || payload?.status !== "success" || !Array.isArray(payload?.data?.candles)) {
-    throw new Error("Unable to fetch historical prices. Check that historical data is enabled for your Zerodha API app.");
-  }
+  const params = new URLSearchParams({ from: from.toISOString().slice(0,10), to: to.toISOString().slice(0,10), interval });
+  const payload = await kiteGet(env, "/instruments/historical/" + instrumentToken + "/" + interval, Object.fromEntries(params));
+  if (!Array.isArray(payload?.candles)) throw new Error("Zerodha returned no historical candle data for this holding.");
   return {
-    symbol, exchange, days: safeDays,
-    candles: payload.data.candles.map((c) => ({ date: c[0], close: Number(c[4]) })),
+    symbol, exchange, interval, days: safeDays,
+    candles: payload.candles.map((c) => ({ date: c[0], open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]), volume: Number(c[5] || 0) })),
     fetchedAt: new Date().toISOString()
   };
 }
@@ -262,7 +242,7 @@ async function getHistoricalPrices(env, symbol, exchange, days) {
 function portfolioDashboardHtml() {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AQUILA Portfolio</title><style>
+<title>AQUILA · Investment Intelligence</title><script src="https://cdn.jsdelivr.net/npm/d3@7"></script><style>
 :root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#172033;font:15px system-ui,-apple-system,sans-serif}
 main{max-width:1120px;margin:36px auto;padding:0 20px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 h1{margin:0;font-size:28px}.muted{color:#64748b}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}
@@ -272,6 +252,13 @@ section{padding:0;overflow:hidden}section h2{font-size:18px;margin:0;padding:18p
 table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:13px 16px;border-bottom:1px solid #eef2f7}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#64748b;background:#fafbfc}
 .positive{color:#07804b}.negative{color:#c0392b}.status{padding:14px 20px;color:#64748b}
 .tablewrap{overflow-x:auto}.small{font-size:12px;color:#64748b;margin:16px 2px}
+.chartbox{padding:16px 20px;min-height:280px}.chartbox svg{width:100%;height:auto;display:block;overflow:visible}
+.chartgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#172033}
+.metricgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:18px 20px}
+.metric{background:#f8fafc;border-radius:10px;padding:14px}.metric strong{display:block;font-size:20px;margin-top:6px}
+.datatable{width:100%;border-collapse:collapse}.datatable td,.datatable th{text-align:left;padding:10px 12px;border-bottom:1px solid #eef2f7;white-space:normal}
+@media(max-width:760px){.chartgrid{grid-template-columns:1fr}.metricgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.value{font-size:22px}main{margin:22px auto}}
 </style></head><body><main>
 <div class="top"><div><h1>AQUILA Portfolio</h1><div class="muted">Read-only Zerodha holdings</div></div><button id="refresh">Refresh holdings</button></div>
@@ -280,24 +267,25 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 <div class="card"><div class="label">Invested value</div><div class="value" id="invested">—</div></div>
 <div class="card"><div class="label">Total P&amp;L</div><div class="value" id="pnl">—</div><div class="label" id="count"></div></div>
 </div>
-<section style="margin-bottom:18px"><h2>Historical price chart</h2><div style="padding:18px 20px">
+<section style="margin-bottom:18px"><h2>Market history</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
-<select id="chartSymbol" aria-label="Holding" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;min-width:180px"></select>
-<select id="chartDays" aria-label="Chart range" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
-<button id="loadChart" type="button">Load chart</button></div>
-<div id="chartStatus" class="status" style="padding:8px 0">Load holdings to choose a stock.</div>
-<div style="width:100%;overflow:hidden"><svg id="priceChart" viewBox="0 0 900 300" role="img" aria-label="Historical daily closing prices" style="width:100%;height:auto;display:block"></svg></div>
+<select id="chartSymbol" aria-label="Holding"></select>
+<select id="chartDays" aria-label="Range"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
+<select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
+<button id="loadChart" type="button">Update chart</button></div>
+<div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
+<div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
 <div id="chartMeta" class="small"></div></div></section>
-<section style="margin-bottom:18px"><h2>Account intelligence · read-only</h2><div style="padding:18px 20px">
+<section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-<select id="resourceSelect" aria-label="Account data" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;min-width:220px">
+<select id="resourceSelect" aria-label="Account data">
 <option value="positions">Positions</option><option value="profile">Account profile</option><option value="margins">Funds and margins</option>
 <option value="orders">Today's orders</option><option value="trades">Today's trades</option><option value="mutualFundHoldings">Mutual fund holdings</option>
 <option value="mutualFundOrders">Mutual fund orders</option><option value="mutualFundSips">Mutual fund SIPs</option><option value="gtt">GTT triggers</option><option value="auctions">Holding auctions</option>
-</select><button id="loadResource" type="button">Load data</button></div>
-<div id="resourceStatus" class="status" style="padding:12px 0">Choose a data view and load it.</div>
-<pre id="resourceOutput" style="margin:0;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border-radius:10px;padding:14px;font:12px ui-monospace,monospace"></pre>
-<div class="small">This explorer only calls GET endpoints. It cannot place, modify or cancel orders or GTTs.</div></div></section>
+</select><button id="loadResource" type="button">Load view</button></div>
+<div id="resourceStatus" class="status" style="padding:12px 0">Choose a view to load account data.</div>
+<div id="resourceSummary" class="metricgrid"></div><div class="tablewrap"><table class="datatable"><thead id="resourceHead"></thead><tbody id="resourceRows"></tbody></table></div>
+</div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
@@ -322,54 +310,108 @@ async function load(){
   status.textContent=data.holdingsCount?'Showing '+data.holdingsCount+' holdings.':'No equity holdings found.';
   const chartSelect=document.getElementById('chartSymbol');
   const previous=chartSelect.value;
-  chartSelect.innerHTML=data.holdings.map(h=>'<option value="'+encodeURIComponent(h.exchange+'|'+h.tradingsymbol)+'">'+String(h.tradingsymbol).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' ('+h.exchange+')</option>').join('');
+  const eligible=data.holdings.filter(h=>h.instrumentToken);
+  chartSelect.innerHTML=eligible.map(h=>'<option value="'+[h.instrumentToken,h.exchange,h.tradingsymbol].map(encodeURIComponent).join('|')+'">'+String(h.tradingsymbol).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' ('+h.exchange+')</option>').join('');
+  if(!eligible.length) document.getElementById('chartStatus').textContent='No holdings with historical-data instrument tokens were returned by Zerodha.';
   if(previous && [...chartSelect.options].some(o=>o.value===previous)) chartSelect.value=previous;
-  if(data.holdings.length) await loadHistory();
+  renderPortfolioCharts(data.holdings);
+  if(eligible.length) await loadHistory();
 
   document.getElementById('updated').textContent='Last refreshed: '+new Date(data.fetchedAt).toLocaleString('en-IN')+'. Values are based on Zerodha holdings data. Read-only utility.';
  }catch(error){status.textContent=error.message;document.getElementById('rows').innerHTML='';}
  finally{button.disabled=false;}
 }
 
+function renderPortfolioCharts(holdings){
+ if(!window.d3)return;
+ const d3=window.d3;
+ const allocation=d3.select('#allocationChart');allocation.selectAll('*').remove();
+ const positive=holdings.filter(h=>h.currentValue>0);
+ if(positive.length){
+  const radius=105,svg=allocation.append('g').attr('transform','translate(150,140)');
+  const pie=d3.pie().sort(null).value(d=>d.currentValue)(positive);
+  const arc=d3.arc().innerRadius(58).outerRadius(radius);
+  const colors=d3.scaleOrdinal(d3.schemeTableau10);
+  svg.selectAll('path').data(pie).join('path').attr('d',arc).attr('fill',(d,i)=>colors(i)).append('title').text(d=>d.data.tradingsymbol+': '+money(d.data.currentValue));
+  allocation.append('g').selectAll('text').data(positive.slice(0,8)).join('text').attr('x',290).attr('y',(d,i)=>28+i*28).attr('font-size',12).attr('fill','#334155').text(d=>d.tradingsymbol+' · '+(100*d.currentValue/d3.sum(positive,d=>d.currentValue)).toFixed(1)+'%');
+ }else allocation.append('text').attr('x',20).attr('y',40).text('No allocation data');
+ const pnl=d3.select('#pnlChart');pnl.selectAll('*').remove();
+ const data=holdings.slice().sort((a,b)=>a.pnl-b.pnl).slice(0,12);
+ if(data.length){
+  const margin={top:10,right:48,bottom:10,left:105},w=520-margin.left-margin.right,h=260-margin.top-margin.bottom;
+  const g=pnl.append('g').attr('transform','translate('+margin.left+','+margin.top+')');
+  const x=d3.scaleLinear().domain([Math.min(0,d3.min(data,d=>d.pnl)),Math.max(0,d3.max(data,d=>d.pnl))]).nice().range([0,w]);
+  const y=d3.scaleBand().domain(data.map(d=>d.tradingsymbol)).range([0,h]).padding(.18);
+  g.append('g').attr('transform','translate(0,'+h+')').call(d3.axisBottom(x).ticks(4).tickFormat(d=>d3.format('~s')(d)));
+  g.append('g').call(d3.axisLeft(y).tickSize(0));
+  g.selectAll('rect').data(data).join('rect').attr('x',d=>x(Math.min(0,d.pnl))).attr('y',d=>y(d.tradingsymbol)).attr('width',d=>Math.abs(x(d.pnl)-x(0))).attr('height',y.bandwidth()).attr('fill',d=>d.pnl>=0?'#16a36a':'#dc5555');
+ }
+}
 async function loadHistory(){
- const status=document.getElementById('chartStatus'),svg=document.getElementById('priceChart');
+ const status=document.getElementById('chartStatus'),svg=d3.select('#priceChart');
  const selected=document.getElementById('chartSymbol').value;
- if(!selected){status.textContent='No equity holdings available for charting.';svg.innerHTML='';return;}
- const [exchange,symbol]=selected.split('|');
- const days=document.getElementById('chartDays').value;
- status.textContent='Loading historical daily prices…';svg.innerHTML='';
+ if(!selected){status.textContent='Choose a holding with historical data.';svg.selectAll('*').remove();return;}
+ const [instrumentToken,exchange,symbol]=selected.split('|').map(decodeURIComponent);
+ const days=document.getElementById('chartDays').value,interval=document.getElementById('chartInterval').value;
+ status.textContent='Loading '+symbol+' price history…';svg.selectAll('*').remove();
  try{
-  const response=await fetch('/api/portfolio/history?symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days,{cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load chart.');
-  const points=data.candles||[];if(points.length<2)throw new Error('Not enough historical price points to draw a chart.');
-  const values=points.map(p=>p.close),min=Math.min(...values),max=Math.max(...values),pad=(max-min)*.12||1;
-  const x=i=>48+i*(820/(points.length-1)),y=v=>260-((v-(min-pad))/(max-min+2*pad))*220;
-  const poly=points.map((p,i)=>x(i).toFixed(1)+','+y(p.close).toFixed(1)).join(' ');
-  const first=points[0],last=points[points.length-1],change=last.close-first.close,percent=first.close?change/first.close*100:0;
-  svg.innerHTML='<line x1="48" y1="40" x2="48" y2="260" stroke="#cbd5e1"/><line x1="48" y1="260" x2="870" y2="260" stroke="#cbd5e1"/>'+
-   '<polyline points="'+poly+'" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+
-   '<text x="48" y="24" fill="#64748b" font-size="14">'+money(max)+'</text><text x="48" y="286" fill="#64748b" font-size="14">'+new Date(first.date).toLocaleDateString('en-IN')+'</text>'+
-   '<text x="870" y="286" text-anchor="end" fill="#64748b" font-size="14">'+new Date(last.date).toLocaleDateString('en-IN')+'</text>';
-  status.textContent=points.length+' daily closing-price points · '+days+' day range';
-  document.getElementById('chartMeta').textContent='First close: '+money(first.close)+' · Latest close: '+money(last.close)+' · Price change: '+money(change)+' ('+percent.toFixed(2)+'%). This is the stock price history, not historical portfolio value or returns.';
+  const url='/api/portfolio/history?instrument_token='+encodeURIComponent(instrumentToken)+'&symbol='+encodeURIComponent(symbol)+'&exchange='+encodeURIComponent(exchange)+'&days='+days+'&interval='+interval;
+  const response=await fetch(url,{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Unable to load chart.');
+  const points=data.candles||[];if(points.length<2)throw new Error('Zerodha returned fewer than two candles for this period.');
+  const margin={top:20,right:75,bottom:42,left:72},W=900,H=360,w=W-margin.left-margin.right,h=H-margin.top-margin.bottom;
+  const g=svg.attr('viewBox','0 0 '+W+' '+H).append('g').attr('transform','translate('+margin.left+','+margin.top+')');
+  const x=d3.scaleTime().domain(d3.extent(points,d=>new Date(d.date))).range([0,w]);
+  const extent=d3.extent(points,d=>d.close),pad=(extent[1]-extent[0])*.08||1;
+  const y=d3.scaleLinear().domain([extent[0]-pad,extent[1]+pad]).nice().range([h,0]);
+  g.append('g').attr('class','grid').call(d3.axisLeft(y).ticks(5).tickSize(-w).tickFormat(d=>money(d))).call(s=>s.select('.domain').remove()).call(s=>s.selectAll('line').attr('stroke','#e8edf4'));
+  g.append('g').attr('transform','translate(0,'+h+')').call(d3.axisBottom(x).ticks(6).tickFormat(d3.timeFormat('%d %b')));
+  const line=d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.close)).curve(d3.curveMonotoneX);
+  const area=d3.area().x(d=>x(new Date(d.date))).y0(h).y1(d=>y(d.close)).curve(d3.curveMonotoneX);
+  g.append('path').datum(points).attr('d',area).attr('fill','#2563eb').attr('opacity',.10);
+  g.append('path').datum(points).attr('d',line).attr('fill','none').attr('stroke','#2563eb').attr('stroke-width',2.5);
+  const focus=g.append('g').style('display','none');
+  focus.append('line').attr('y1',0).attr('y2',h).attr('stroke','#94a3b8').attr('stroke-dasharray','4 4');
+  focus.append('circle').attr('r',5).attr('fill','#2563eb').attr('stroke','white').attr('stroke-width',2);
+  const overlay=g.append('rect').attr('width',w).attr('height',h).attr('fill','transparent').on('mousemove',function(event){
+   const pointer=d3.pointer(event,this),date=x.invert(pointer[0]);const bisect=d3.bisector(d=>new Date(d.date)).left;
+   const idx=Math.min(points.length-1,Math.max(0,bisect(points,date))),p=points[idx];
+   focus.style('display',null).attr('transform','translate('+x(new Date(p.date))+','+y(p.close)+')');
+   focus.select('line').attr('x1',0).attr('x2',0).attr('y1',-y(p.close)).attr('y2',h-y(p.close));
+   focus.select('circle').attr('cx',0).attr('cy',0);
+   status.textContent=new Date(p.date).toLocaleString('en-IN')+' · Close '+money(p.close)+' · Volume '+fmt(p.volume);
+  }).on('mouseleave',()=>focus.style('display','none'));
+  overlay.lower();
+  const first=points[0],last=points[points.length-1],change=last.close-first.close,pct=first.close?100*change/first.close:0;
+  status.textContent=points.length+' candles · '+interval+' · '+(pct>=0?'+':'')+pct.toFixed(2)+'% over selected period';
+  document.getElementById('chartMeta').textContent='First close '+money(first.close)+' · Latest close '+money(last.close)+' · Change '+money(change)+'. Price history is not historical portfolio performance.';
  }catch(error){status.textContent=error.message;document.getElementById('chartMeta').textContent='';}
 }
+
 document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 
 
 async function loadResource(){
- const key=document.getElementById('resourceSelect').value;
- const status=document.getElementById('resourceStatus'),output=document.getElementById('resourceOutput');
- status.textContent='Loading '+key+' from Zerodha…';output.textContent='';
+ const key=document.getElementById('resourceSelect').value,status=document.getElementById('resourceStatus');
+ const summary=document.getElementById('resourceSummary'),head=document.getElementById('resourceHead'),rows=document.getElementById('resourceRows');
+ status.textContent='Loading '+key+'…';summary.innerHTML='';head.innerHTML='';rows.innerHTML='';
  try{
-  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load data.');
-  output.textContent=JSON.stringify(data.data,null,2);
-  status.textContent='Loaded successfully · '+new Date(data.fetchedAt).toLocaleString('en-IN');
+  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'}),result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Unable to load account data.');
+  const raw=result.data,arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?[raw]:[]);
+  status.textContent='Updated '+new Date(result.fetchedAt).toLocaleString('en-IN')+' · '+arr.length+' record(s)';
+  if(!arr.length){summary.innerHTML='<div class="metric"><span class="label">Status</span><strong>No records</strong></div>';return;}
+  const first=arr[0]||{},keys=Object.keys(first).slice(0,7);
+  const preferred=keys.filter(k=>/symbol|tradingsymbol|exchange|quantity|average_price|last_price|pnl|status|amount|folio|fund|tradingsymbol|transaction_type|order_id|price|product/i.test(k));
+  const columns=(preferred.length?preferred:keys).slice(0,6);
+  summary.innerHTML='<div class="metric"><span class="label">Records</span><strong>'+arr.length+'</strong></div>';
+  head.innerHTML='<tr>'+columns.map(k=>'<th>'+k.replace(/_/g,' ')+'</th>').join('')+'</tr>';
+  rows.innerHTML=arr.slice(0,100).map(item=>'<tr>'+columns.map(k=>'<td>'+String(item[k]??'—').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</td>').join('')+'</tr>').join('');
  }catch(error){status.textContent=error.message;}
 }
+
 document.getElementById('loadResource').addEventListener('click',loadResource);
 
 document.getElementById('refresh').addEventListener('click',load);load();
@@ -495,10 +537,12 @@ export default {
 
       if (url.pathname === "/api/portfolio/history") {
         try {
+          const instrumentToken = url.searchParams.get("instrument_token") || "";
           const symbol = url.searchParams.get("symbol") || "";
-          const exchange = url.searchParams.get("exchange") || "NSE";
+          const exchange = url.searchParams.get("exchange") || "";
           const days = url.searchParams.get("days") || "90";
-          return json(await getHistoricalPrices(env, symbol, exchange, days));
+          const interval = url.searchParams.get("interval") || "day";
+          return json(await getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval));
         } catch (error) {
           const message = error instanceof Error ? error.message : "Unable to load historical prices.";
           const status = message.includes("expired") || message.includes("reconnect") ? 401 : 502;
@@ -512,7 +556,7 @@ export default {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
             "x-content-type-options": "nosniff",
-            "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+            "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'"
           }
         });
       }
