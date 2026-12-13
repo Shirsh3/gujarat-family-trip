@@ -659,8 +659,11 @@ function initIndicatorPreset(){
  const host=document.getElementById('indicatorPresetGrid'),saved=indicatorPreset();
  host.innerHTML=INDICATOR_META.map(([id,label])=>'<label class="preset-row"><input type="checkbox" data-preset-id="'+id+'" '+(saved.enabled[id]?'checked':'')+'><span>'+label+'</span><input type="color" data-preset-color="'+id+'" value="'+saved.colors[id]+'" aria-label="'+label+' colour"></label>').join('');
  const collect=()=>{const enabled={},colors={};INDICATOR_META.forEach(([id])=>{enabled[id]=host.querySelector('[data-preset-id="'+id+'"]').checked;colors[id]=host.querySelector('[data-preset-color="'+id+'"]').value;});return {enabled,colors};};
+ const apply=(preset)=>{INDICATOR_META.forEach(([id])=>{const box=document.getElementById(id);if(box)box.checked=!!preset.enabled[id];});renderChartLegend();};
  document.getElementById('saveIndicatorPreset').addEventListener('click',()=>{localStorage.setItem('aquila.indicatorPreset',JSON.stringify(collect()));document.getElementById('presetStatus').textContent='Preset saved.';});
- document.getElementById('applyIndicatorPreset').addEventListener('click',()=>{const preset=collect();localStorage.setItem('aquila.indicatorPreset',JSON.stringify(preset));INDICATOR_META.forEach(([id])=>{const box=document.getElementById(id);if(box)box.checked=!!preset.enabled[id];});document.getElementById('presetStatus').textContent='Preset applied to chart.';loadHistory();});
+ document.getElementById('applyIndicatorPreset').addEventListener('click',()=>{const preset=collect();localStorage.setItem('aquila.indicatorPreset',JSON.stringify(preset));apply(preset);document.getElementById('presetStatus').textContent='Preset applied to chart.';loadHistory();});
+ // Restore the last applied preset after refresh so the chart and preset controls stay in sync.
+ if(Object.keys(saved.enabled).length){apply(saved);document.getElementById('presetStatus').textContent='Saved preset loaded.';}
 }
 
 const INDICATOR_DEFAULTS={rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
@@ -785,7 +788,7 @@ async function loadHistory(){
    }).filter(Boolean);
    const bandLine=(key)=>d3.line().x(d=>x(new Date(d.date))).y(d=>y(d[key])).curve(d3.curveMonotoneX);
    g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
-   g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
+   g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
   }
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
