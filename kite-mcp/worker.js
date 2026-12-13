@@ -1111,7 +1111,7 @@ document.getElementById('refreshSnapshots').addEventListener('click',loadSnapsho
 
 function renderAiMarkdown(source){
  const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
- const inline=value=>esc(value).replace(/\\*\\*(.+?)\\*\\*/g,'<strong>$1</strong>').replace(/(^|[^*])\\*([^*\\n]+)\\*(?!\\*)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ const inline=value=>esc(value).replace(/\\\\*\\\\*(.+?)\\\\*\\\\*/g,'<strong>$1</strong>').replace(/(^|[^*])\\\\*([^*\\\\n]+)\\\\*(?!\\\\*)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
  const lines=String(source||'').replace(/\\r/g,'').split('\\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inline).join('<br>')+'</p>');paragraph=[];}};
  const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
@@ -1183,7 +1183,7 @@ async function askAquila(){
  const question=input.value.trim();if(!question||button.disabled)return;
  appendAiMessage('user',question,{actions:false});input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing your question and saved conversation…';
  try{
-  if(isDemo()){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','Switch off Demo data and refresh to analyse your authenticated Zerodha portfolio. Demo/sample data is never sent to AQUILA AI.');status.textContent='Live Zerodha data required.';button.disabled=false;return;}\n  const body={question};
+  if(isDemo()){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','Switch off Demo data and refresh to analyse your authenticated Zerodha portfolio. Demo/sample data is never sent to AQUILA AI.');status.textContent='Live Zerodha data required.';button.disabled=false;return;}\\n  const body={question};
   const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
   document.getElementById('aiThinking')?.remove();const bubble=appendAiMessage('assistant','',{actions:false});await typeAiAnswer(bubble,result.answer);
