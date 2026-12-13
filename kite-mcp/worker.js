@@ -449,7 +449,7 @@ main{max-width:1440px;margin:26px auto;padding:0 26px}
 .ai-thread{display:flex;flex-direction:column;gap:12px;min-height:220px;max-height:520px;overflow:auto;padding:14px;background:#f8fafc;border:1px solid #e5eaf1;border-radius:12px}
 .ai-message{max-width:92%;padding:12px 14px;border-radius:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .ai-message.user{align-self:flex-end;background:#e8f0ff;color:#173b72}.ai-message.assistant{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#243247}
-.ai-compose{display:flex;gap:10px;margin-top:12px;align-items:flex-end}.ai-compose textarea{flex:1;min-height:78px;resize:vertical;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+.ai-compose{display:flex;gap:10px;margin-top:12px;align-items:flex-end}.ai-compose textarea{flex:1;min-height:78px;resize:vertical;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.ai-mic{min-width:46px;height:44px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#243247;font-size:19px;cursor:pointer}.ai-mic[aria-pressed=true]{background:#fee2e2;border-color:#ef4444;color:#b91c1c}.ai-mic:disabled{opacity:.5;cursor:not-allowed}
 .ai-note{font-size:11px;color:#64748b;margin-top:10px}
 .nav-link .nav-ico{width:18px;text-align:center;opacity:.85}
 button.secondary{background:#e9eef5;color:#172033}
@@ -565,7 +565,7 @@ input,select{font:inherit}
 <section id="aiAnalystSection" style="margin-bottom:18px"><h2>AI Analyst</h2><div class="ai-shell">
 <p class="ai-intro">Ask about portfolio allocation, concentration, risk, performance and chart indicators. AQUILA uses the selected demo or live read-only portfolio context. It never places orders.</p>
 <div id="aiThread" class="ai-thread" aria-live="polite"><div class="ai-message assistant">Hello. I can explain your portfolio, identify concentration and risk signals, and interpret chart indicators. What would you like to understand?</div></div>
-<div class="ai-compose"><textarea id="aiQuestion" maxlength="1200" placeholder="e.g. Review my portfolio concentration and highlight the main risks…"></textarea><button id="askAi" type="button">Ask AI</button></div>
+<div class="ai-compose"><textarea id="aiQuestion" maxlength="1200" placeholder="e.g. Review my portfolio concentration and highlight the main risks…"></textarea><button id="aiMic" class="ai-mic" type="button" aria-label="Start voice input" aria-pressed="false" title="Speak your question">🎙</button><button id="askAi" type="button">Ask AI</button></div>
 <div id="aiStatus" class="ai-note" role="status">Using the shared Gujarat project OpenAI Secret Store. Demo mode sends simulated sample holdings only.</div>
 </div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
@@ -1053,6 +1053,36 @@ async function askAquila(){
  finally{button.disabled=false;input.focus();}
 }
 document.getElementById('askAi').addEventListener('click',askAquila);
+const aiMicButton=document.getElementById('aiMic');
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let aiRecognition=null,aiListening=false;
+if(!SpeechRecognition){
+ aiMicButton.disabled=true;aiMicButton.title='Voice input is not supported in this browser. Try Chrome.';
+ aiMicButton.setAttribute('aria-label','Voice input unsupported');
+}else{
+ aiRecognition=new SpeechRecognition();
+ aiRecognition.lang='en-IN';aiRecognition.continuous=false;aiRecognition.interimResults=true;
+ aiRecognition.onstart=()=>{aiListening=true;aiMicButton.textContent='■';aiMicButton.setAttribute('aria-pressed','true');aiMicButton.setAttribute('aria-label','Stop voice input');document.getElementById('aiStatus').textContent='Listening… speak your question.';};
+ aiRecognition.onresult=event=>{
+  let finalText='',interimText='';
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   const transcript=event.results[i][0].transcript;
+   if(event.results[i].isFinal)finalText+=transcript;else interimText+=transcript;
+  }
+  const field=document.getElementById('aiQuestion');
+  if(finalText){field.value=(field.value.trim()?field.value.trim()+' ':'')+finalText.trim();field.dispatchEvent(new Event('input',{bubbles:true}));}
+  document.getElementById('aiStatus').textContent=interimText?'Hearing: '+interimText:'Voice captured. You can edit the text or tap Ask AI.';
+ };
+ aiRecognition.onerror=event=>{
+  const messages={not-allowed:'Microphone permission was denied. Allow microphone access in your browser settings.','no-speech':'No speech detected. Tap the microphone and try again.',network:'Voice recognition network error. Check your connection.'};
+  document.getElementById('aiStatus').textContent=messages[event.error]||('Voice input error: '+event.error);
+ };
+ aiRecognition.onend=()=>{aiListening=false;aiMicButton.textContent='🎙';aiMicButton.setAttribute('aria-pressed','false');aiMicButton.setAttribute('aria-label','Start voice input');aiMicButton.title='Speak your question';};
+ aiMicButton.addEventListener('click',()=>{
+  if(aiListening){aiRecognition.stop();return;}
+  try{aiRecognition.start();}catch(error){document.getElementById('aiStatus').textContent='Could not start microphone. Please try again.';}
+ });
+}
 document.getElementById('aiQuestion').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askAquila();}});
 
 function esc(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
