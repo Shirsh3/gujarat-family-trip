@@ -965,7 +965,8 @@ async function loadHistory(){
   // Move plot primitives using native child iteration. SVG querySelectorAll(':scope > *')
   // is inconsistently supported and can leave the zoom layer empty in some browsers.
   Array.from(g.node().children).forEach(node=>{
-   if(!node.classList.contains('x-axis')&&!node.classList.contains('grid')&&node!==overlay.node()){
+   // yLayer is itself a direct child of g; never append a node into itself.
+   if(node!==yLayer.node()&&!node.classList.contains('x-axis')&&!node.classList.contains('grid')&&node!==overlay.node()){
     yLayer.node().appendChild(node);
    }
   });
