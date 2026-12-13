@@ -27,3 +27,20 @@ CREATE TABLE IF NOT EXISTS aquila_portfolio_snapshots (
   holdings_count INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+
+-- AQUILA personal marketwatch (read-only; no order capability).
+CREATE TABLE IF NOT EXISTS aquila_watchlists (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS aquila_watchlist_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  watchlist_id INTEGER NOT NULL REFERENCES aquila_watchlists(id) ON DELETE CASCADE,
+  exchange TEXT NOT NULL,
+  tradingsymbol TEXT NOT NULL,
+  instrument_token TEXT NOT NULL,
+  added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(watchlist_id, exchange, tradingsymbol)
+);
