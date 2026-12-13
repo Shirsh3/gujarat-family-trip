@@ -601,6 +601,64 @@ function renderPortfolioCharts(holdings){
   g.selectAll('rect').data(data).join('rect').attr('x',d=>x(Math.min(0,d.pnl))).attr('y',d=>y(d.tradingsymbol)).attr('width',d=>Math.abs(x(d.pnl)-x(0))).attr('height',y.bandwidth()).attr('fill',d=>d.pnl>=0?'#16a36a':'#dc5555');
  }
 }
+
+function emaSeries(points,period,key='close'){
+ const alpha=2/(period+1);let value=null;
+ return points.map((p,i)=>{const v=Number(p[key]);if(!Number.isFinite(v))return null;value=value===null?v:alpha*v+(1-alpha)*value;return {date:p.date,value};}).filter(Boolean);
+}
+function technicalSeries(points){
+ const n=points.length,cl=points.map(p=>+p.close),hi=points.map(p=>+p.high||+p.close),lo=points.map(p=>+p.low||+p.close),vol=points.map(p=>+p.volume||0);
+ const rolling=(arr,p,fn)=>arr.map((v,i)=>i+1<p?null:fn(arr.slice(i-p+1,i+1),i));
+ const sma=(p)=>rolling(cl,p,a=>d3.mean(a));
+ const tr=points.map((p,i)=>i?Math.max(hi[i]-lo[i],Math.abs(hi[i]-cl[i-1]),Math.abs(lo[i]-cl[i-1])):hi[i]-lo[i]);
+ const atr=rolling(tr,14,a=>d3.mean(a));
+ const rsi=Array(n).fill(null);let ag=0,al=0;
+ if(n>14){for(let i=1;i<=14;i++){const d=cl[i]-cl[i-1];ag+=Math.max(0,d);al+=Math.max(0,-d);}ag/=14;al/=14;rsi[14]=al===0?100:100-100/(1+ag/al);for(let i=15;i<n;i++){const d=cl[i]-cl[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;rsi[i]=al===0?100:100-100/(1+ag/al);}}
+ const macd=emaSeries(points,12).map((v,i)=>({date:v.date,value:v.value-emaSeries(points,26)[i].value}));
+ const signal=(()=>{let e=null;return macd.map(p=>{e=e===null?p.value:(2/10)*p.value+(8/10)*e;return {date:p.date,value:e};});})();
+ const stoch=points.map((p,i)=>{if(i<13)return null;const hh=Math.max(...hi.slice(i-13,i+1)),ll=Math.min(...lo.slice(i-13,i+1));return {date:p.date,value:hh===ll?50:100*(cl[i]-ll)/(hh-ll)};});
+ const cci=points.map((p,i)=>{if(i<19)return null;const tp=points.slice(i-19,i+1).map((_,j)=>(hi[i-19+j]+lo[i-19+j]+cl[i-19+j])/3),mean=d3.mean(tp),md=d3.mean(tp.map(v=>Math.abs(v-mean)));return {date:p.date,value:md?((hi[i]+lo[i]+cl[i])/3-mean)/(.015*md):0};});
+ const roc=cl.map((v,i)=>i<12?null:{date:points[i].date,value:cl[i-12]?100*(v/cl[i-12]-1):0});
+ const will=points.map((p,i)=>{if(i<13)return null;const hh=Math.max(...hi.slice(i-13,i+1)),ll=Math.min(...lo.slice(i-13,i+1));return {date:p.date,value:hh===ll?0:-100*(hh-cl[i])/(hh-ll)};});
+ const obv=[];let running=0;for(let i=0;i<n;i++){if(i&&cl[i]>cl[i-1])running+=vol[i];else if(i&&cl[i]<cl[i-1])running-=vol[i];obv.push({date:points[i].date,value:running});}
+ const mfi=points.map((p,i)=>{if(i<14)return null;let pos=0,neg=0;for(let j=i-13;j<=i;j++){const tp=(hi[j]+lo[j]+cl[j])/3,prev=(hi[j-1]+lo[j-1]+cl[j-1])/3,mf=tp*vol[j];if(tp>prev)pos+=mf;else if(tp<prev)neg+=mf;}return {date:p.date,value:neg===0?100:100-100/(1+pos/neg)};});
+ const adx=points.map((p,i)=>{if(i<27)return null;let plus=0,minus=0,trsum=0;for(let j=i-13;j<=i;j++){const up=hi[j]-hi[j-1],down=lo[j-1]-lo[j];plus+=up>down&&up>0?up:0;minus+=down>up&&down>0?down:0;trsum+=tr[j];}const pdi=trsum?100*plus/trsum:0,mdi=trsum?100*minus/trsum:0;return {date:p.date,value:pdi+mdi?100*Math.abs(pdi-mdi)/(pdi+mdi):0};});
+ const vwap=[];let cumPV=0,cumV=0;for(let i=0;i<n;i++){const typical=(hi[i]+lo[i]+cl[i])/3;cumPV+=typical*vol[i];cumV+=vol[i];vwap.push({date:points[i].date,value:cumV?cumPV/cumV:cl[i]});}
+ const keltner=points.map((p,i)=>atr[i]==null?null:{date:p.date,upper:(emaSeries(points,20)[i].value||cl[i])+2*atr[i],lower:(emaSeries(points,20)[i].value||cl[i])-2*atr[i]});
+ const donchian=points.map((p,i)=>i<19?null:{date:p.date,upper:Math.max(...hi.slice(i-19,i+1)),lower:Math.min(...lo.slice(i-19,i+1))});
+ return {rsi:rsi.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),macd,signal,stoch:stoch.filter(Boolean),cci:cci.filter(Boolean),roc:roc.filter(Boolean),will:will.filter(Boolean),obv,mfi:mfi.filter(Boolean),adx:adx.filter(Boolean),atr:atr.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),vwap,keltner,donchian,ema9:emaSeries(points,9),ema21:emaSeries(points,21),ema50:emaSeries(points,50),ema200:emaSeries(points,200),sma20:sma(20).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),sma50:sma(50).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean)};
+}
+function renderExtraIndicators(points,x,w){
+ const d3ref=window.d3,host=document.getElementById('extraIndicatorPanels');host.innerHTML='';
+ const calc=technicalSeries(points),specs=[
+  ['showMacd','MACD · 12, 26, 9',calc.macd,'MACD',calc.signal],
+  ['showStoch','Stochastic Oscillator · 14, 3',calc.stoch,'%K',null],
+  ['showAtr','Average True Range · 14',calc.atr,'ATR',null],
+  ['showAdx','Average Directional Index · 14',calc.adx,'ADX',null],
+  ['showCci','Commodity Channel Index · 20',calc.cci,'CCI',null],
+  ['showRoc','Rate of Change · 12',calc.roc,'ROC %',null],
+  ['showWilliams','Williams %R · 14',calc.will,'%R',null],
+  ['showObv','On-Balance Volume',calc.obv,'OBV',null],
+  ['showMfi','Money Flow Index · 14',calc.mfi,'MFI',null]
+ ];
+ for(const [id,title,values,label,second] of specs){
+  if(!document.getElementById(id).checked||!values.length)continue;
+  const panel=document.createElement('div');panel.className='indicator-panel';panel.innerHTML='<h4>'+title+'</h4><svg viewBox="0 0 900 150" role="img" aria-label="'+title+'"></svg>';host.appendChild(panel);
+  const svg=d3ref.select(panel).select('svg'),m={top:8,right:25,bottom:20,left:65},W=900,H=150,ww=W-m.left-m.right,hh=H-m.top-m.bottom;
+  const vals=second?values.concat(second):values,extent=d3ref.extent(vals,d=>d.value),pad=(extent[1]-extent[0])*.12||1;
+  const y=d3ref.scaleLinear().domain([extent[0]-pad,extent[1]+pad]).nice().range([hh,0]);
+  const g=svg.append('g').attr('transform','translate('+m.left+','+m.top+')');
+  g.append('g').call(d3ref.axisLeft(y).ticks(3)).call(s=>s.selectAll('line').attr('x2',ww).attr('stroke','#e8edf4'));
+  const line=d3ref.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value));
+  g.append('path').datum(values).attr('d',line).attr('fill','none').attr('stroke','#2563eb').attr('stroke-width',1.8);
+  if(second)g.append('path').datum(second).attr('d',line).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.5);
+  if(['showRsi','showStoch','showMfi','showWilliams'].includes(id)){
+   const levels=id==='showWilliams'?[-80,-50,-20]:[30,50,70];
+   levels.forEach(level=>{if(level>=y.domain()[0]&&level<=y.domain()[1])g.append('line').attr('x1',0).attr('x2',ww).attr('y1',y(level)).attr('y2',y(level)).attr('stroke','#94a3b8').attr('stroke-dasharray','3 4');});
+  }
+ }
+}
+
 async function loadHistory(){
  const status=document.getElementById('chartStatus'),svg=d3.select('#priceChart');
  const selected=document.getElementById('chartSymbol').value;
@@ -648,6 +706,21 @@ async function loadHistory(){
    g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
    g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
   }
+  const tech=technicalSeries(points);
+  const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
+  addOverlay('ema9',tech.ema9,'#dc2626');addOverlay('ema21',tech.ema21,'#0891b2');addOverlay('ema50',tech.ema50,'#7c3aed');addOverlay('ema200',tech.ema200,'#be185d');
+  if(document.getElementById('showVwap').checked) addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
+  if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#64748b','3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#64748b','3 3');}
+  if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#9333ea','3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#9333ea','3 3');}
+  if(document.getElementById('showIchimoku').checked && points.length>=52){
+   const mid=(period,i)=>{const a=Math.max(0,i-period+1);return (d3.max(points.slice(a,i+1),d=>d.high)+d3.min(points.slice(a,i+1),d=>d.low))/2;};
+   const ichi=points.map((p,i)=>({date:p.date,tenkan:mid(9,i),kijun:mid(26,i),spanB:mid(52,i),spanA:(mid(9,i)+mid(26,i))/2}));
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.tenkan})),'#dc2626');
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.kijun})),'#2563eb');
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanA})),'#16a34a','3 2');
+   addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanB})),'#ea580c','3 2');
+  }
+  renderExtraIndicators(points,x,w);
   const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
   if(document.getElementById('showRsi').checked && points.length>15){
    rsiPanel.style.display='block';
@@ -684,7 +757,7 @@ document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
-['sma20','sma50','showRsi','showBollinger'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
+['sma20','sma50','showRsi','showBollinger','ema9','ema21','ema50','ema200','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 
 
 const ACCOUNT_VIEWS={
