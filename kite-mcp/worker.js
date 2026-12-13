@@ -832,9 +832,16 @@ async function loadHistory(){
   overlay.lower();
   // Magnify price values vertically only. Keep the time axis and chart frame fixed.
   const yLayer=g.insert('g',':first-child').attr('class','y-value-zoom-layer');
-  g.selectAll(':scope > *').filter(function(){return !this.classList.contains('x-axis')&&this!==overlay.node();}).each(function(){yLayer.node().appendChild(this);});
+  const grid=g.select('.grid');
+  g.selectAll(':scope > *').filter(function(){return !this.classList.contains('x-axis')&&!this.classList.contains('grid')&&this!==overlay.node();}).each(function(){yLayer.node().appendChild(this);});
   let valueZoom=1;
-  const applyValueZoom=()=>{const center=h/2;yLayer.attr('transform','translate(0,'+(center*(1-valueZoom))+') scale(1,'+valueZoom+')');focus.style('display','none');};
+  const applyValueZoom=()=>{
+   const center=h/2,transform=d3.zoomIdentity.translate(0,center*(1-valueZoom)).scale(1,valueZoom),zoomedY=transform.rescaleY(y);
+   yLayer.attr('transform','translate(0,'+(center*(1-valueZoom))+') scale(1,'+valueZoom+')');
+   // Update the displayed price ticks/grid to the new visible price domain.
+   grid.call(d3.axisLeft(zoomedY).ticks(6).tickSize(-w).tickFormat(d=>money(d))).call(axis=>axis.select('.domain').remove()).call(axis=>axis.selectAll('line').attr('stroke','#e8edf4'));
+   focus.style('display','none');
+  };
   const zoomBy=factor=>{valueZoom=Math.max(.65,Math.min(8,valueZoom*factor));applyValueZoom();};
   document.getElementById('chartZoomIn').onclick=()=>zoomBy(1.25);
   document.getElementById('chartZoomOut').onclick=()=>zoomBy(1/1.25);
