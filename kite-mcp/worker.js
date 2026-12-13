@@ -594,6 +594,48 @@ input,select{font:inherit}
 </div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
+/* Keep sidebar navigation independent of the rest of the dashboard initialisation. */
+(function(){
+ const buttons=[...document.querySelectorAll('.app-sidebar .nav-link[data-page]')];
+ const sections=[...document.querySelectorAll('main section')];
+ const heading=s=>(s.querySelector('h2')?.textContent||'').trim();
+ const groups={
+  overview:sections.filter(s=>s.id!=='aiAnalystSection'),
+  market:sections.filter(s=>/Marketwatch/i.test(heading(s))),
+  charts:sections.filter(s=>/Market history|Technical indicators/i.test(heading(s))),
+  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/i.test(heading(s))),
+  activity:sections.filter(s=>/Account intelligence/i.test(heading(s))),
+  funds:sections.filter(s=>/Account intelligence/i.test(heading(s))),
+  performance:sections.filter(s=>/Portfolio performance/i.test(heading(s))),
+  ai:sections.filter(s=>s.id==='aiAnalystSection')
+ };
+ const titles={overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance',ai:'AI Analyst'};
+ function show(page){
+  if(!Object.prototype.hasOwnProperty.call(groups,page))return;
+  sections.forEach(section=>{
+   const active=groups[page].includes(section);
+   section.hidden=!active;
+   section.style.display=active?'block':'none';
+  });
+  buttons.forEach(button=>{
+   const active=button.dataset.page===page;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-current',active?'page':'false');
+  });
+  const title=document.getElementById('pageTitle');
+  if(title)title.textContent=titles[page];
+  document.documentElement.dataset.aquilaPage=page;
+  if(page==='charts'&&document.getElementById('chartSymbol')?.value&&typeof loadHistory==='function')loadHistory();
+  if(page==='portfolio'&&typeof renderPortfolioCharts==='function')renderPortfolioCharts(window.aquilaHoldings||[]);
+ }
+ buttons.forEach(button=>{
+  button.addEventListener('click',event=>{event.preventDefault();show(button.dataset.page);});
+  button.addEventListener('keydown',event=>{
+   if(event.key==='Enter'||event.key===' '){event.preventDefault();show(button.dataset.page);}
+  });
+ });
+ show('overview');
+})();
 const DEMO_ACCOUNT_DATA={
  positions:[{tradingsymbol:'RELIANCE',exchange:'NSE',product:'CNC',quantity:20,overnight_quantity:20,average_price:2480,last_price:2615,pnl:2700},{tradingsymbol:'TCS',exchange:'NSE',product:'CNC',quantity:12,overnight_quantity:12,average_price:3820,last_price:4010,pnl:2280}],
  profile:{user_name:'Demo Investor',user_id:'DEMO123',email:'demo@example.invalid',user_type:'individual',broker:'ZERODHA',exchanges:['NSE','BSE','NFO'],products:['CNC','MIS','NRML'],order_types:['LIMIT','MARKET','SL','SL-M']},
@@ -1289,7 +1331,6 @@ function setupNavigation(){
  show('overview');
 }
 
-setupNavigation();
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('demoMode').addEventListener('change',()=>{load();loadWatchlist();loadResource();});
 load();loadResource();
