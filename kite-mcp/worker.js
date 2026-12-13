@@ -1214,7 +1214,7 @@ if(!SpeechRecognition){
   document.getElementById('aiStatus').textContent=interimText?'Hearing: '+interimText:'Voice captured. You can edit the text or tap Ask AI.';
  };
  aiRecognition.onerror=event=>{
-  const messages={not-allowed:'Microphone permission was denied. Allow microphone access in your browser settings.','no-speech':'No speech detected. Tap the microphone and try again.',network:'Voice recognition network error. Check your connection.'};
+  const messages={'not-allowed':'Microphone permission was denied. Allow microphone access in your browser settings.','no-speech':'No speech detected. Tap the microphone and try again.',network:'Voice recognition network error. Check your connection.'};
   document.getElementById('aiStatus').textContent=messages[event.error]||('Voice input error: '+event.error);
  };
  aiRecognition.onend=()=>{aiListening=false;aiMicButton.textContent='🎙';aiMicButton.setAttribute('aria-pressed','false');aiMicButton.setAttribute('aria-label','Start voice input');aiMicButton.title='Speak your question';};
