@@ -16,5 +16,10 @@
       "store_id": "031126252c5245b181003eeddd64f264",
       "secret_name": "OPENAI_API_KEY"
     }
-  ]
-}
+  ],
+  "triggers": {
+    "crons": [
+      "*/30 * * * *"
+    ]
+  }
+}\n
