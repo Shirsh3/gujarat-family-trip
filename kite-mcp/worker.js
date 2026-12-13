@@ -332,6 +332,17 @@ select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;
 <div class="card"><div class="label">Invested value</div><div class="value" id="invested">—</div></div>
 <div class="card"><div class="label">Total P&amp;L</div><div class="value" id="pnl">—</div><div class="label" id="count"></div></div>
 </div>
+<section style="margin-bottom:18px"><h2>Marketwatch</h2><div style="padding:18px 20px">
+<div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px">
+<input id="instrumentQuery" placeholder="Search stocks, ETFs or contracts" style="flex:1;min-width:200px;padding:11px;border:1px solid #cbd5e1;border-radius:8px">
+<select id="instrumentExchange"><option>NSE</option><option>BSE</option><option>NFO</option><option>MCX</option></select>
+<button id="searchInstrument" type="button">Search instruments</button></div>
+<div id="searchStatus" class="status" style="padding:6px 0">Search the Zerodha instrument master and add instruments to your watchlist.</div>
+<div class="tablewrap"><table class="datatable"><thead id="searchHead"></thead><tbody id="searchRows"></tbody></table></div>
+<h3 style="margin:22px 0 8px">My Watchlist</h3><div id="watchStatus" class="status" style="padding:6px 0">Loading watchlist…</div>
+<div class="tablewrap"><table class="datatable"><thead><tr><th>Instrument</th><th>Last price</th><th>Change</th><th>Open</th><th>High</th><th>Low</th><th>Volume</th><th></th></tr></thead><tbody id="watchRows"></tbody></table></div>
+<div class="small">Quotes are retrieved from your Zerodha account. This watchlist is personal to your AQUILA login. No order actions are available.</div>
+</div></section>
 <section style="margin-bottom:18px"><h2>Market history</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
 <select id="chartSymbol" aria-label="Holding"></select>
@@ -557,7 +568,59 @@ async function saveSnapshot(){
 document.getElementById('saveSnapshot').addEventListener('click',saveSnapshot);
 document.getElementById('refreshSnapshots').addEventListener('click',loadSnapshots);
 
+
+function esc(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
+async function searchInstrumentsUI(){
+ const q=document.getElementById('instrumentQuery').value.trim(),exchange=document.getElementById('instrumentExchange').value;
+ const status=document.getElementById('searchStatus'),head=document.getElementById('searchHead'),rows=document.getElementById('searchRows');
+ if(q.length<2){status.textContent='Enter at least two characters.';return;}
+ status.textContent='Searching Zerodha instruments…';head.innerHTML='';rows.innerHTML='';
+ try{
+  const response=await fetch('/api/instruments/search?q='+encodeURIComponent(q)+'&exchange='+exchange,{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Instrument search failed.');
+  status.textContent=data.results.length+' matching instruments. Select Add to Watchlist.';
+  head.innerHTML='<tr><th>Symbol</th><th>Name</th><th>Exchange</th><th>Type</th><th></th></tr>';
+  rows.innerHTML=data.results.map(x=>'<tr><td><strong>'+esc(x.tradingsymbol)+'</strong></td><td>'+esc(x.name)+'</td><td>'+esc(x.exchange)+'</td><td>'+esc(x.instrumentType||x.segment)+'</td><td><button type="button" data-add="'+esc(x.instrumentToken)+'" data-symbol="'+esc(x.tradingsymbol)+'" data-exchange="'+esc(x.exchange)+'">Add</button></td></tr>').join('');
+ }catch(error){status.textContent=error.message;}
+}
+async function loadWatchlist(){
+ const status=document.getElementById('watchStatus'),rows=document.getElementById('watchRows');
+ status.textContent='Refreshing quotes…';rows.innerHTML='';
+ try{
+  const response=await fetch('/api/watchlist',{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Unable to load watchlist.');
+  status.textContent=data.items.length+' instruments · Last refreshed '+new Date(data.fetchedAt).toLocaleTimeString('en-IN');
+  if(!data.items.length){rows.innerHTML='<tr><td colspan="8" style="padding:18px;color:#64748b">Your watchlist is empty. Search for an instrument above and add it.</td></tr>';return;}
+  rows.innerHTML=data.items.map(item=>{
+   const q=item.quote||{},last=q.last_price,ohlc=q.ohlc||{},change=last!=null&&ohlc.close?100*(last-ohlc.close)/ohlc.close:null;
+   return '<tr><td><strong>'+esc(item.tradingsymbol)+'</strong><div class="label">'+esc(item.exchange)+'</div></td><td>'+ (last==null?'—':money(last))+'</td><td class="'+(change==null?'':change>=0?'positive':'negative')+'">'+(change==null?'—':(change>=0?'+':'')+change.toFixed(2)+'%')+'</td><td>'+money(ohlc.open)+'</td><td>'+money(ohlc.high)+'</td><td>'+money(ohlc.low)+'</td><td>'+fmt(q.volume||0)+'</td><td><button type="button" data-remove="'+item.id+'">Remove</button></td></tr>';
+  }).join('');
+ }catch(error){status.textContent=error.message;}
+}
+document.getElementById('searchInstrument').addEventListener('click',searchInstrumentsUI);
+document.getElementById('instrumentQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchInstrumentsUI();});
+document.getElementById('searchRows').addEventListener('click',async e=>{
+ const button=e.target.closest('[data-add]');if(!button)return;
+ button.disabled=true;
+ try{
+  const response=await fetch('/api/watchlist/items',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({instrument_token:button.dataset.add,tradingsymbol:button.dataset.symbol,exchange:button.dataset.exchange})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not add instrument.');
+  document.getElementById('searchStatus').textContent='Added '+button.dataset.symbol+' to your watchlist.';
+  await loadWatchlist();
+ }catch(error){document.getElementById('searchStatus').textContent=error.message;button.disabled=false;}
+});
+document.getElementById('watchRows').addEventListener('click',async e=>{
+ const button=e.target.closest('[data-remove]');if(!button)return;
+ button.disabled=true;
+ try{
+  const response=await fetch('/api/watchlist/items/'+button.dataset.remove,{method:'DELETE'});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not remove instrument.');
+  await loadWatchlist();
+ }catch(error){document.getElementById('watchStatus').textContent=error.message;button.disabled=false;}
+});
+
 document.getElementById('refresh').addEventListener('click',load);load();loadResource();
+loadWatchlist();
 loadSnapshots();
 </script></body></html>`;
 }
