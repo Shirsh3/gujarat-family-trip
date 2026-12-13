@@ -348,9 +348,11 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 .config-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
 .config-actions .secondary{background:#e9eef5;color:#334155}
 #configStatus{font-size:12px;color:#64748b}
-.indicator-section-title{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#64748b;margin:16px 0 8px}
-.indicator-grid label{min-height:39px;font-weight:550}
-.indicator-grid input{accent-color:#2563eb}
+.indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.indicator-grid label{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 13px;border:1px solid #e5eaf1;border-radius:10px;background:#fbfcfe;font-size:13px;font-weight:600;color:#344054;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.indicator-grid label:hover{border-color:#b8c8dc;background:#f5f8fc}
+.indicator-grid label:has(input:checked){border-color:#b7cdf4;background:#f2f6ff;box-shadow:inset 0 0 0 1px rgba(37,99,235,.08)}
+.indicator-grid input{width:17px;height:17px;flex:0 0 auto;accent-color:#2563eb;cursor:pointer}
 .chart-legend{padding:12px 16px 14px;border-top:1px solid #edf1f6;background:#fbfcfe}
 .legend-item{padding:5px 9px;border:1px solid #e8edf4;border-radius:20px;background:#fff}
 .legend-item i{height:3px;width:19px}
@@ -458,24 +460,17 @@ input,select{font:inherit}
  </div>
  <div class="config-actions"><button id="saveIndicatorConfig" type="button">Save parameters</button><button id="resetIndicatorConfig" class="secondary" type="button">Reset</button><span id="configStatus" role="status"></span></div>
 </div>
-<div class="indicator-section-title">Price overlays</div>
 <div class="indicator-grid">
+<label><input type="checkbox" id="showVwap"> VWAP</label>
 <label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
 <label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21" checked> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
-<label><input type="checkbox" id="showBollinger" checked> Bollinger Bands</label><label><input type="checkbox" id="showVwap"> VWAP</label>
-<label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label>
-</div>
-<div class="indicator-section-title">Momentum &amp; oscillators</div>
-<div class="indicator-grid">
+<label><input type="checkbox" id="showBollinger" checked> Bollinger Bands</label>
+<label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
 <label><input type="checkbox" id="showRsi" checked> RSI 14</label><label><input type="checkbox" id="showMacd" checked> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
 <label><input type="checkbox" id="showCci"> CCI 20</label><label><input type="checkbox" id="showRoc"> ROC 12</label><label><input type="checkbox" id="showWilliams"> Williams %R 14</label>
+<label><input type="checkbox" id="showAtr"> ATR 14</label><label><input type="checkbox" id="showAdx"> ADX 14</label><label><input type="checkbox" id="showObv"> OBV</label><label><input type="checkbox" id="showMfi"> MFI 14</label>
 </div>
-<div class="indicator-section-title">Trend, volatility &amp; volume</div>
-<div class="indicator-grid">
-<label><input type="checkbox" id="showAtr"> ATR 14</label><label><input type="checkbox" id="showAdx"> ADX 14</label><label><input type="checkbox" id="showObv"> OBV</label>
-<label><input type="checkbox" id="showMfi"> MFI 14</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
 </div>
-</div></div>
 <div id="chartLegend" class="chart-legend" aria-live="polite"></div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
