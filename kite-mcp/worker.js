@@ -594,6 +594,7 @@ input,select{font:inherit}
 </div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
+setupNavigation();
 
 
 const DEMO_ACCOUNT_DATA={
@@ -1249,38 +1250,45 @@ document.getElementById('watchRows').addEventListener('click',async e=>{
 
 
 function setupNavigation(){
- const sections=[...document.querySelectorAll('main > section')];
- const title=s=>s.querySelector('h2')?.textContent||'';
+ const sections=[...document.querySelectorAll('main section')];
+ const title=s=>(s.querySelector('h2')?.textContent||'').trim();
  const groups={
   overview:sections.filter(s=>s.id!=='aiAnalystSection'),
-  market:sections.filter(s=>/Marketwatch/.test(title(s))),
-  charts:sections.filter(s=>/Market history|Technical indicators/.test(title(s))),
-  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/.test(title(s))),
-  activity:sections.filter(s=>/Account intelligence/.test(title(s))),
-  funds:sections.filter(s=>/Account intelligence/.test(title(s))),
-  performance:sections.filter(s=>/Portfolio performance/.test(title(s))),
+  market:sections.filter(s=>/Marketwatch/i.test(title(s))),
+  charts:sections.filter(s=>/Market history|Technical indicators/i.test(title(s))),
+  portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/i.test(title(s))),
+  activity:sections.filter(s=>/Account intelligence/i.test(title(s))),
+  funds:sections.filter(s=>/Account intelligence/i.test(title(s))),
+  performance:sections.filter(s=>/Portfolio performance/i.test(title(s))),
   ai:sections.filter(s=>s.id==='aiAnalystSection')
  };
+ const pageTitles={overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance',ai:'AI Analyst'};
  function show(page){
-  sections.forEach(s=>s.style.display='none');
   const selected=groups[page]||groups.overview;
-  selected.forEach(s=>s.style.display='block');
-  document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
-  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts & indicators',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance',ai:'AI Analyst'})[page]||'Overview';
-  if(page==='overview') {
-    document.getElementById('pageTitle').textContent='Overview';
-  }
-  if(page==='portfolio')renderPortfolioCharts(window.aquilaHoldings||[]);
-  if(page==='charts' && document.getElementById('chartSymbol').value)loadHistory();
+  sections.forEach(s=>{s.style.display=selected.includes(s)?'block':'none';});
+  document.querySelectorAll('.nav-link').forEach(b=>{
+   const active=b.dataset.page===page;
+   b.classList.toggle('active',active);
+   b.setAttribute('aria-current',active?'page':'false');
+  });
+  const pageTitle=document.getElementById('pageTitle');
+  if(pageTitle)pageTitle.textContent=pageTitles[page]||'Overview';
+  if(page==='portfolio'&&typeof renderPortfolioCharts==='function')renderPortfolioCharts(window.aquilaHoldings||[]);
+  if(page==='charts'&&document.getElementById('chartSymbol')?.value)loadHistory();
  }
- document.querySelectorAll('.nav-link').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)));
+ // Delegation keeps navigation working even if the sidebar is re-rendered.
+ document.querySelector('.app-sidebar')?.addEventListener('click',event=>{
+  const button=event.target.closest('.nav-link[data-page]');
+  if(!button)return;
+  event.preventDefault();
+  show(button.dataset.page);
+ });
  show('overview');
 }
 
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('demoMode').addEventListener('change',()=>{load();loadWatchlist();loadResource();});
 load();loadResource();
-setupNavigation();
 loadWatchlist();
 loadSnapshots();
 </script></body></html>`;
