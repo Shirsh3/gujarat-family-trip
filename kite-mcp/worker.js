@@ -384,7 +384,7 @@ async function getNifty50Instruments(env) {
   for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY50_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
   return [...NIFTY50_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
 }
-async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
+const NIFTY_BANK_SYMBOLS = new Set(["AUBANK","AXISBANK","BANKBARODA","CANBK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","PNB","SBIN","UNIONBANK","YESBANK"]);\nasync function getNiftyBankInstruments(env) {\n  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);\n  const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });\n  if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty Bank scan.");\n  const lines = (await response.text()).split(/\\r?\\n/), found = new Map();\n  for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\\\\"|\\\\"$/g, ""); if (NIFTY_BANK_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }\n  return [...NIFTY_BANK_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);\n}\nasync function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
   if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
     throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
   }
@@ -541,7 +541,7 @@ export default {
         catch(error){const message=error instanceof Error?error.message:"AI analysis failed.";const status=message.includes("expired")||message.includes("reconnect")?401:message.includes("up to 1,200")?400:502;return json({error:message},status);}
       }
 
-      if(url.pathname==="/api/portfolio/nifty50"&&request.method==="GET"){try{return json({instruments:await getNifty50Instruments(env),count:50});}catch(error){return json({error:error instanceof Error?error.message:"Unable to load Nifty 50 instruments."},502);}}\n\n      if(url.pathname==="/api/instruments/search"&&request.method==="GET"){
+      if(url.pathname==="/api/portfolio/nifty50"&&request.method==="GET"){try{return json({instruments:await getNifty50Instruments(env),count:50});}catch(error){return json({error:error instanceof Error?error.message:"Unable to load Nifty 50 instruments."},502);}}\n      if(url.pathname==="/api/portfolio/banknifty"&&request.method==="GET"){try{const instruments=await getNiftyBankInstruments(env);return json({instruments,count:instruments.length});}catch(error){return json({error:error instanceof Error?error.message:"Unable to load Nifty Bank instruments."},502);}}\n\n      if(url.pathname==="/api/instruments/search"&&request.method==="GET"){
         try{return json({results:await searchInstruments(env,url.searchParams.get("q"),url.searchParams.get("exchange")||"NSE")});}
         catch(error){return json({error:error instanceof Error?error.message:"Instrument search failed."},502);}
       }
