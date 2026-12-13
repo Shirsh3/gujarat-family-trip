@@ -390,6 +390,9 @@ input,select{font:inherit}
 <select id="chartDays" aria-label="Range"><option value="30">1 month</option><option value="90" selected>3 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
 <select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
 <button id="loadChart" type="button">Update chart</button></div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
+<label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label><label><input type="checkbox" id="showRsi"> RSI 14 panel</label>
+</div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
 <div id="chartMeta" class="small"></div></div></section>
@@ -497,6 +500,26 @@ async function loadHistory(){
   const area=d3.area().x(d=>x(new Date(d.date))).y0(h).y1(d=>y(d.close)).curve(d3.curveMonotoneX);
   g.append('path').datum(points).attr('d',area).attr('fill','#2563eb').attr('opacity',.10);
   g.append('path').datum(points).attr('d',line).attr('fill','none').attr('stroke','#2563eb').attr('stroke-width',2.5);
+  function movingAverage(period){
+   return points.map((p,i)=>({date:p.date,value:i+1<period?null:d3.mean(points.slice(i-period+1,i+1),x=>x.close)})).filter(x=>x.value!==null);
+  }
+  if(document.getElementById('sma20').checked){
+   const avg=movingAverage(20);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.8);
+  }
+  if(document.getElementById('sma50').checked){
+   const avg=movingAverage(50);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#7c3aed').attr('stroke-width',1.8);
+  }
+  if(document.getElementById('showRsi').checked && points.length>15){
+   const changes=points.slice(1).map((p,i)=>p.close-points[i].close);
+   let gains=0,losses=0;for(let i=0;i<14;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
+   let avgGain=gains/14,avgLoss=losses/14;
+   const rsiValues=[{date:points[14].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
+   for(let i=14;i<changes.length;i++){avgGain=(avgGain*13+Math.max(0,changes[i]))/14;avgLoss=(avgLoss*13+Math.max(0,-changes[i]))/14;rsiValues.push({date:points[i+1].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)});}
+   const ry=d3.scaleLinear().domain([0,100]).range([h,0]);
+   const rsiLine=d3.line().x(d=>x(new Date(d.date))).y(d=>ry(d.value));
+   g.append('path').datum(rsiValues).attr('d',rsiLine).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',1.7).attr('stroke-dasharray','4 2').attr('opacity',.85);
+   g.append('text').attr('x',w-4).attr('y',14).attr('text-anchor','end').attr('fill','#0f766e').attr('font-size',12).text('RSI 14 (0–100 scale)');
+  }
   const focus=g.append('g').style('display','none');
   focus.append('line').attr('y1',0).attr('y2',h).attr('stroke','#94a3b8').attr('stroke-dasharray','4 4');
   focus.append('circle').attr('r',5).attr('fill','#2563eb').attr('stroke','white').attr('stroke-width',2);
@@ -519,6 +542,7 @@ document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
+['sma20','sma50','showRsi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 
 
 const ACCOUNT_VIEWS={
