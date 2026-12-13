@@ -7,3 +7,12 @@ CREATE TABLE IF NOT EXISTS kite_sessions (
   expires_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS kite_login_states (
+  state_hash TEXT PRIMARY KEY,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_kite_login_states_expires_at
+  ON kite_login_states (expires_at);
