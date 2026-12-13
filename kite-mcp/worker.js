@@ -378,7 +378,7 @@ async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days,
   if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
     throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
   }
-  const allowedIntervals = new Set(["minute", "5minute", "15minute", "30minute", "60minute", "day"]);
+  const allowedIntervals = new Set(["minute", "3minute", "5minute", "10minute", "15minute", "30minute", "60minute", "day"]);
   if (!allowedIntervals.has(interval)) throw new Error("Unsupported chart interval.");
   const maxDays = interval === "day" ? 3650 : 90;
   const validDateTime = (value) => {
@@ -556,7 +556,7 @@ input,select{font:inherit}
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Quick range<select id="chartQuickRange" aria-label="Quick date range"><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d" selected>Last 90 days</option><option value="6m">Last 6 months</option><option value="1y">Last 1 year</option><option value="custom">Custom</option></select></label>
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">From<input id="chartFrom" type="datetime-local" aria-label="Start date and time"></label>
 <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">To<input id="chartTo" type="datetime-local" aria-label="End date and time"></label>
-<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Interval<select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select></label>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#64748b">Interval<select id="chartInterval" aria-label="Interval"><option value="minute">1 minute</option><option value="3minute">3 minutes</option><option value="5minute">5 minutes</option><option value="10minute">10 minutes</option><option value="15minute">15 minutes</option><option value="30minute">30 minutes</option><option value="60minute">1 hour</option><option value="day">Daily</option></select></label>
 <button id="loadChart" type="button">Apply time filter</button></div>
 <div id="chartRangeHint" class="small" style="margin:0 0 10px">Choose a quick range or set an exact date and time window. Intraday data is limited to 90 days.</div>
 <div class="indicator-selector">
