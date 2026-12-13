@@ -384,7 +384,16 @@ async function getNifty50Instruments(env) {
   for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY50_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
   return [...NIFTY50_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
 }
-const NIFTY_BANK_SYMBOLS = new Set(["AUBANK","AXISBANK","BANKBARODA","CANBK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","PNB","SBIN","UNIONBANK","YESBANK"]);\nasync function getNiftyBankInstruments(env) {\n  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);\n  const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });\n  if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty Bank scan.");\n  const lines = (await response.text()).split(/\\r?\\n/), found = new Map();\n  for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\\\\"|\\\\"$/g, ""); if (NIFTY_BANK_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }\n  return [...NIFTY_BANK_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);\n}\nasync function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
+const NIFTY_BANK_SYMBOLS = new Set(["AUBANK","AXISBANK","BANKBARODA","CANBK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","PNB","SBIN","UNIONBANK","YESBANK"]);
+async function getNiftyBankInstruments(env) {
+  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);
+  const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });
+  if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty Bank scan.");
+  const lines = (await response.text()).split(/\r?\n/), found = new Map();
+  for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY_BANK_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
+  return [...NIFTY_BANK_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
+}
+async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
   if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
     throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
   }
