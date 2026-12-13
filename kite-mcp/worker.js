@@ -395,6 +395,7 @@ input,select{font:inherit}
 </div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
+<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label">Relative Strength Index · 14 periods</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -509,17 +510,20 @@ async function loadHistory(){
   if(document.getElementById('sma50').checked){
    const avg=movingAverage(50);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#7c3aed').attr('stroke-width',1.8);
   }
+  const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
   if(document.getElementById('showRsi').checked && points.length>15){
+   rsiPanel.style.display='block';
    const changes=points.slice(1).map((p,i)=>p.close-points[i].close);
    let gains=0,losses=0;for(let i=0;i<14;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
    let avgGain=gains/14,avgLoss=losses/14;
    const rsiValues=[{date:points[14].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
    for(let i=14;i<changes.length;i++){avgGain=(avgGain*13+Math.max(0,changes[i]))/14;avgLoss=(avgLoss*13+Math.max(0,-changes[i]))/14;rsiValues.push({date:points[i+1].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)});}
-   const ry=d3.scaleLinear().domain([0,100]).range([h,0]);
-   const rsiLine=d3.line().x(d=>x(new Date(d.date))).y(d=>ry(d.value));
-   g.append('path').datum(rsiValues).attr('d',rsiLine).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',1.7).attr('stroke-dasharray','4 2').attr('opacity',.85);
-   g.append('text').attr('x',w-4).attr('y',14).attr('text-anchor','end').attr('fill','#0f766e').attr('font-size',12).text('RSI 14 (0–100 scale)');
-  }
+   const rg=rsiSvg.append('g').attr('transform','translate('+margin.left+',10)'),rh=110;
+   const ry=d3.scaleLinear().domain([0,100]).range([rh,0]);
+   rg.append('g').call(d3.axisLeft(ry).tickValues([30,50,70])).call(s=>s.selectAll('line').attr('x2',w).attr('stroke','#e8edf4'));
+   rg.append('path').datum(rsiValues).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>ry(d.value))).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',1.8);
+   rg.append('text').attr('x',w-4).attr('y',12).attr('text-anchor','end').attr('fill','#0f766e').attr('font-size',11).text('Above 70: stronger momentum · Below 30: weaker momentum');
+  }else{rsiPanel.style.display='none';}
   const focus=g.append('g').style('display','none');
   focus.append('line').attr('y1',0).attr('y2',h).attr('stroke','#94a3b8').attr('stroke-dasharray','4 4');
   focus.append('circle').attr('r',5).attr('fill','#2563eb').attr('stroke','white').attr('stroke-width',2);
