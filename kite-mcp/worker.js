@@ -974,11 +974,21 @@ async function loadHistory(){
    document.querySelector('.zoom-hint').textContent='Price scale · '+valueZoom.toFixed(2)+'× · values magnified vertically';
    focus.style('display','none');
   };
-  const zoomBy=factor=>{valueZoom=Math.max(.65,Math.min(8,valueZoom*factor));applyValueZoom();};
-  document.getElementById('chartZoomIn').onclick=()=>zoomBy(1.25);
-  document.getElementById('chartZoomOut').onclick=()=>zoomBy(1/1.25);
-  document.getElementById('chartZoomReset').onclick=()=>{valueZoom=1;applyValueZoom();};
-  svg.on('wheel.valueZoom',event=>{event.preventDefault();zoomBy(event.deltaY<0?1.12:1/1.12);},{passive:false});
+  const zoomBy=factor=>{valueZoom=Math.max(.5,Math.min(10,valueZoom*factor));applyValueZoom();};
+  const zoomIn=document.getElementById('chartZoomIn');
+  const zoomOut=document.getElementById('chartZoomOut');
+  const zoomReset=document.getElementById('chartZoomReset');
+  // Native, chart-scoped handlers avoid browser/page zoom and work on touchpads too.
+  zoomIn.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();zoomBy(1.25);});
+  zoomOut.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();zoomBy(1/1.25);});
+  zoomReset.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();valueZoom=1;applyValueZoom();});
+  const chartNode=document.getElementById('priceChart');
+  chartNode.addEventListener('wheel',event=>{
+   if(!event.ctrlKey&&!event.metaKey){event.preventDefault();event.stopPropagation();zoomBy(event.deltaY<0?1.12:1/1.12);}
+  },{passive:false});
+  chartNode.style.touchAction='none';
+  chartNode.style.overscrollBehavior='contain';
+  applyValueZoom();
   const first=points[0],last=points[points.length-1],change=last.close-first.close,pct=first.close?100*change/first.close:0;
   status.textContent=points.length+' candles · '+interval+' · '+(pct>=0?'+':'')+pct.toFixed(2)+'% over selected period';
   document.getElementById('chartMeta').textContent='First close '+money(first.close)+' · Latest close '+money(last.close)+' · Change '+money(change)+'. Price history is not historical portfolio performance.';
