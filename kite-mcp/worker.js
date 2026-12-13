@@ -206,50 +206,37 @@ async function summarizeAquilaChat(env, body) {
   const summary=await callAquilaText(env,instructions,transcript,350);
   return {summary,createdAt:new Date().toISOString()};
 }
-async function askAquilaAI(env, body) {
-  const question=String(body?.question||"").trim();
-  if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
-  const mode=body?.mode==="demo"?"demo":"live";
-  let portfolio;
-  if(mode==="demo"){
-    const supplied=Array.isArray(body?.holdings)?body.holdings.slice(0,100):[];
-    portfolio={mode:"DEMO — simulated sample data, not a real account",holdings:supplied.map(h=>({
-      symbol:String(h.tradingsymbol||"").slice(0,30),exchange:String(h.exchange||"").slice(0,8),
-      quantity:Number(h.quantity)||0,averagePrice:Number(h.averagePrice)||0,lastPrice:Number(h.lastPrice)||0,
-      currentValue:Number(h.currentValue)||0,pnl:Number(h.pnl)||0
-    }))};
-  }else{
-    const live=await getPortfolioHoldings(env);
-    let positions=[];
-    try{positions=await kiteGet(env,"/portfolio/positions",{});}catch{}
-    portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({
-      symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,
-      lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl
-    })),totals:live.totals,positions:positions?.net||[]};
-  }
-  const summary=String(body?.summary||"").slice(0,5000);
-  const history=Array.isArray(body?.history)?body.history.slice(-12).map(m=>({
-    role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,2500)
-  })): [];
-  const instructions=[
-    "You are AQUILA AI Analyst, an educational, read-only investment research assistant.",
-    "Use the supplied portfolio context and conversation memory. Treat prior conversation as context, not as verified financial data unless confirmed by the current portfolio.",
-    "Use only the supplied portfolio context for account-specific facts. Distinguish live account data from simulated demo data and state when data is missing or insufficient.",
-    "Help explain holdings, allocation, concentration, gains/losses, portfolio risks and investing concepts. Do not invent sector classifications, market prices, fundamentals, news, forecasts or missing metrics.",
-    "Do not place, suggest automating, or claim to execute orders. Do not give guaranteed returns or certainty. Avoid categorical buy/sell instructions; present balanced considerations, risks, and questions the investor may investigate.",
-    "When giving personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.",
-    "Do not expose credentials, tokens, account identifiers, or private implementation details. Keep the response clear, structured and practical."
-  ].join("\n");
-  const input=[
-    "PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio),
-    summary?"CONVERSATION MEMORY SUMMARY:\n"+summary:"",
-    history.length?"RECENT CONVERSATION:\n"+history.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+m.content).join("\n"):"",
-    "LATEST USER QUESTION:\n"+question
-  ].filter(Boolean).join("\n\n");
-  const answer=await callAquilaText(env,instructions,input,900);
-  return {answer,mode,fetchedAt:new Date().toISOString()};
+async function ensureAquilaChatTable(env) {
+ await env.KITE_DB.prepare(`CREATE TABLE IF NOT EXISTS aquila_ai_chat (id INTEGER PRIMARY KEY CHECK(id=1),summary TEXT NOT NULL DEFAULT '',messages_json TEXT NOT NULL DEFAULT '[]',exchange_count INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
 }
-
+async function getAquilaChat(env) {
+ await ensureAquilaChatTable(env);const row=await env.KITE_DB.prepare("SELECT summary,messages_json,exchange_count,updated_at FROM aquila_ai_chat WHERE id=1").first();
+ if(!row)return {summary:"",messages:[],exchangeCount:0,updatedAt:null};
+ let messages=[];try{messages=JSON.parse(row.messages_json||"[]");}catch{}
+ return {summary:String(row.summary||""),messages:Array.isArray(messages)?messages.slice(-24):[],exchangeCount:Number(row.exchange_count)||0,updatedAt:row.updated_at||null};
+}
+async function saveAquilaChat(env,chat) {
+ await ensureAquilaChatTable(env);const messages=Array.isArray(chat.messages)?chat.messages.slice(-24):[];
+ await env.KITE_DB.prepare(`INSERT INTO aquila_ai_chat(id,summary,messages_json,exchange_count,updated_at) VALUES(1,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary,messages_json=excluded.messages_json,exchange_count=excluded.exchange_count,updated_at=CURRENT_TIMESTAMP`).bind(String(chat.summary||"").slice(0,5000),JSON.stringify(messages),Math.max(0,Number(chat.exchangeCount)||0)).run();
+ return getAquilaChat(env);
+}
+async function summarizeAquilaMessages(env,messages) {
+ const transcript=messages.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,3000)).join("\n");
+ return callAquilaText(env,"Create a compact memory summary for an ongoing investment-assistant conversation. Preserve goals, preferences, constraints, important facts, unresolved questions and conclusions. Distinguish user-provided facts from assumptions. Do not invent financial data. Output plain text under 220 words.",transcript,350);
+}
+async function askAquilaAI(env, body) {
+ const question=String(body?.question||"").trim();if(!question||question.length>1200)throw new Error("Enter a question of up to 1,200 characters.");
+ const mode=body?.mode==="demo"?"demo":"live";let portfolio;
+ if(mode==="demo"){const supplied=Array.isArray(body?.holdings)?body.holdings.slice(0,100):[];portfolio={mode:"DEMO — simulated sample data, not a real account",holdings:supplied.map(h=>({symbol:String(h.tradingsymbol||"").slice(0,30),exchange:String(h.exchange||"").slice(0,8),quantity:Number(h.quantity)||0,averagePrice:Number(h.averagePrice)||0,lastPrice:Number(h.lastPrice)||0,currentValue:Number(h.currentValue)||0,pnl:Number(h.pnl)||0}))};}
+ else{const live=await getPortfolioHoldings(env);let positions=[];try{positions=await kiteGet(env,"/portfolio/positions",{});}catch{}portfolio={mode:"LIVE — fetched from the authenticated Zerodha account",holdings:live.holdings.map(h=>({symbol:h.tradingsymbol,exchange:h.exchange,quantity:h.quantity,averagePrice:h.averagePrice,lastPrice:h.lastPrice,currentValue:h.currentValue,pnl:h.pnl})),totals:live.totals,positions:positions?.net||[]};}
+ const chat=await getAquilaChat(env),history=chat.messages.slice(-12);
+ const instructions=["You are AQUILA AI Analyst, an educational, read-only investment research assistant.","Use supplied portfolio context and conversation memory. Treat prior conversation as context, not verified financial data unless confirmed by current portfolio.","Use only supplied portfolio context for account-specific facts. Distinguish live from demo data and state when data is missing.","Explain holdings, allocation, concentration, gains/losses, risks and investing concepts. Do not invent sectors, prices, fundamentals, news, forecasts or missing metrics.","Never place or claim to execute orders. Do not guarantee returns or give categorical buy/sell instructions; present balanced considerations and risks.","For personalized investment recommendations or decision guidance, explicitly say: I'm not a financial advisor.","Do not expose credentials, tokens or account identifiers. Keep responses clear and practical."].join("\n");
+ const input=["PORTFOLIO CONTEXT:\n"+JSON.stringify(portfolio),chat.summary?"CONVERSATION MEMORY SUMMARY:\n"+chat.summary:"",history.length?"RECENT CONVERSATION:\n"+history.map(m=>(m.role==="assistant"?"Assistant":"User")+": "+String(m.content||"").slice(0,2500)).join("\n"):"","LATEST USER QUESTION:\n"+question].filter(Boolean).join("\n\n");
+ const answer=await callAquilaText(env,instructions,input,900);
+ chat.messages.push({role:"user",content:question,at:new Date().toISOString()},{role:"assistant",content:answer,at:new Date().toISOString()});chat.messages=chat.messages.slice(-24);chat.exchangeCount+=1;let memoryUpdated=false;
+ if(chat.exchangeCount%10===0&&chat.messages.length>4){try{chat.summary=await summarizeAquilaMessages(env,chat.messages.slice(0,-4));chat.messages=chat.messages.slice(-4);memoryUpdated=true;}catch(error){console.warn("AQUILA memory summary failed:",error);}}
+ const saved=await saveAquilaChat(env,chat);return {answer,mode,fetchedAt:new Date().toISOString(),chat:saved,memoryUpdated};
+}
 
 async function ensureDefaultWatchlist(env) {
   let row=await env.KITE_DB.prepare("SELECT id FROM aquila_watchlists ORDER BY id LIMIT 1").first();
@@ -1145,6 +1132,12 @@ async function compactAquilaChat(){
  if(!eligible.length)return;
  status.textContent='Updating conversation memory…';
  try{
+       if(url.pathname==="/api/ai/chat"&&request.method==="GET"){
+         try{return json({chat:await getAquilaChat(env)});}catch(error){return json({error:"Unable to load saved AI conversation."},500);}
+       }
+       if(url.pathname==="/api/ai/chat/reset"&&request.method==="POST"){
+         try{return json({chat:await saveAquilaChat(env,{summary:"",messages:[],exchangeCount:0})});}catch(error){return json({error:"Unable to reset saved AI conversation."},500);}
+       }
   const response=await fetch('/api/ai/summarize',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:eligible.slice(-24)})});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not summarize conversation.');
   aquilaChat.summary=result.summary;
@@ -1421,7 +1414,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize","/api/ai/chat/reset"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
