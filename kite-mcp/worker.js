@@ -594,9 +594,6 @@ input,select{font:inherit}
 </div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
-setupNavigation();
-
-
 const DEMO_ACCOUNT_DATA={
  positions:[{tradingsymbol:'RELIANCE',exchange:'NSE',product:'CNC',quantity:20,overnight_quantity:20,average_price:2480,last_price:2615,pnl:2700},{tradingsymbol:'TCS',exchange:'NSE',product:'CNC',quantity:12,overnight_quantity:12,average_price:3820,last_price:4010,pnl:2280}],
  profile:{user_name:'Demo Investor',user_id:'DEMO123',email:'demo@example.invalid',user_type:'individual',broker:'ZERODHA',exchanges:['NSE','BSE','NFO'],products:['CNC','MIS','NRML'],order_types:['LIMIT','MARKET','SL','SL-M']},
@@ -1292,6 +1289,7 @@ function setupNavigation(){
  show('overview');
 }
 
+setupNavigation();
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('demoMode').addEventListener('change',()=>{load();loadWatchlist();loadResource();});
 load();loadResource();
