@@ -462,8 +462,7 @@ input,select{font:inherit}
 </div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="showVwap"> VWAP</label>
-<label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
-<label><input type="checkbox" id="ema9"> EMA 9</label><label><input type="checkbox" id="ema21" checked> EMA 21</label><label><input type="checkbox" id="ema50"> EMA 50</label><label><input type="checkbox" id="ema200"> EMA 200</label>
+<label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="ema21" checked> EMA 21</label>
 <label><input type="checkbox" id="showBollinger" checked> Bollinger Bands</label>
 <label><input type="checkbox" id="showIchimoku"> Ichimoku Cloud</label><label><input type="checkbox" id="showKeltner"> Keltner Channels</label><label><input type="checkbox" id="showDonchian"> Donchian Channels 20</label>
 <label><input type="checkbox" id="showRsi" checked> RSI 14</label><label><input type="checkbox" id="showMacd" checked> MACD (12,26,9)</label><label><input type="checkbox" id="showStoch"> Stochastic (14,3)</label>
@@ -474,7 +473,7 @@ input,select{font:inherit}
 <div id="chartLegend" class="chart-legend" aria-live="polite"></div>
 <div id="chartStatus" class="status" style="padding:8px 0">Select a holding to view price history.</div>
 <div class="chartbox"><svg id="priceChart" viewBox="0 0 900 360" role="img" aria-label="Historical stock price chart"></svg></div>
-<div id="rsiPanel" class="chartbox" style="display:none;min-height:140px"><div class="label" id="rsiPanelTitle">Relative Strength Index</div><svg id="rsiChart" viewBox="0 0 900 150" role="img" aria-label="RSI indicator"></svg></div><div id="extraIndicatorPanels"></div>
+<div id="combinedIndicatorPanel" class="indicator-panel" style="display:none"><div class="label">Selected indicators</div><div id="combinedIndicatorLegend" class="panel-legend"></div><svg id="combinedIndicatorChart" viewBox="0 0 900 260" role="img" aria-label="Combined selected technical indicators"></svg></div>
 <div id="chartMeta" class="small"></div></div></section>
 <section style="margin-bottom:18px"><h2>Account intelligence</h2><div style="padding:18px 20px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -677,35 +676,27 @@ function technicalSeries(points){
  return {rsi:rsi.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),macd,signal,stoch:stoch.filter(Boolean),cci:cci.filter(Boolean),roc:roc.filter(Boolean),will:will.filter(Boolean),obv,mfi:mfi.filter(Boolean),adx:adx.filter(Boolean),atr:atr.map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),vwap,keltner,donchian,ema9:emaSeries(points,9),ema21:emaSeries(points,21),ema50:emaSeries(points,50),ema200:emaSeries(points,200),sma20:sma(20).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean),sma50:sma(50).map((v,i)=>v==null?null:{date:points[i].date,value:v}).filter(Boolean)};
 }
 function renderExtraIndicators(points,x,w){
- const d3ref=window.d3,host=document.getElementById('extraIndicatorPanels');host.innerHTML='';
- const indicatorColors={showMacd:'#2563eb',showStoch:'#7c3aed',showAtr:'#0d9488',showAdx:'#ea580c',showCci:'#db2777',showRoc:'#0891b2',showWilliams:'#9333ea',showObv:'#475569',showMfi:'#16a34a'};
- const calc=technicalSeries(points),specs=[
-  ['showMacd','MACD · 12, 26, 9',calc.macd,'MACD',calc.signal],
-  ['showStoch','Stochastic Oscillator · 14, 3',calc.stoch,'%K',null],
-  ['showAtr','Average True Range · 14',calc.atr,'ATR',null],
-  ['showAdx','Average Directional Index · 14',calc.adx,'ADX',null],
-  ['showCci','Commodity Channel Index · 20',calc.cci,'CCI',null],
-  ['showRoc','Rate of Change · 12',calc.roc,'ROC %',null],
-  ['showWilliams','Williams %R · 14',calc.will,'%R',null],
-  ['showObv','On-Balance Volume',calc.obv,'OBV',null],
-  ['showMfi','Money Flow Index · 14',calc.mfi,'MFI',null]
- ];
- for(const [id,title,values,label,second] of specs){
-  if(!document.getElementById(id).checked||!values.length)continue;
-  const panel=document.createElement('div');panel.className='indicator-panel';panel.innerHTML='<h4>'+title+'</h4><div class="panel-legend"><span><i style="background:'+indicatorColors[id]+'"></i>'+label+'</span>'+(second?'<span><i style="background:#f59e0b"></i>Signal</span>':'')+'</div><svg viewBox="0 0 900 150" role="img" aria-label="'+title+'"></svg>';host.appendChild(panel);
-  const svg=d3ref.select(panel).select('svg'),m={top:8,right:25,bottom:20,left:65},W=900,H=150,ww=W-m.left-m.right,hh=H-m.top-m.bottom;
-  const vals=second?values.concat(second):values,extent=d3ref.extent(vals,d=>d.value),pad=(extent[1]-extent[0])*.12||1;
-  const y=d3ref.scaleLinear().domain([extent[0]-pad,extent[1]+pad]).nice().range([hh,0]);
-  const g=svg.append('g').attr('transform','translate('+m.left+','+m.top+')');
-  g.append('g').call(d3ref.axisLeft(y).ticks(3)).call(s=>s.selectAll('line').attr('x2',ww).attr('stroke','#e8edf4'));
-  const line=d3ref.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value));
-  g.append('path').datum(values).attr('d',line).attr('fill','none').attr('stroke',indicatorColors[id]).attr('stroke-width',2.2);
-  if(second)g.append('path').datum(second).attr('d',line).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.5);
-  if(['showRsi','showStoch','showMfi','showWilliams'].includes(id)){
-   const levels=id==='showWilliams'?[-80,-50,-20]:[30,50,70];
-   levels.forEach(level=>{if(level>=y.domain()[0]&&level<=y.domain()[1])g.append('line').attr('x1',0).attr('x2',ww).attr('y1',y(level)).attr('y2',y(level)).attr('stroke','#94a3b8').attr('stroke-dasharray','3 4');});
-  }
- }
+ const host=document.getElementById('combinedIndicatorPanel'),svg=d3.select('#combinedIndicatorChart'),legend=document.getElementById('combinedIndicatorLegend');
+ svg.selectAll('*').remove();legend.innerHTML='';
+ const c=technicalSeries(points),cfg=indicatorConfig(),colors={showRsi:'#0f766e',showMacd:'#2563eb',showStoch:'#7c3aed',showAtr:'#0d9488',showAdx:'#ea580c',showCci:'#db2777',showRoc:'#0891b2',showWilliams:'#9333ea',showObv:'#475569',showMfi:'#16a34a'};
+ const specs=[['showRsi','RSI '+cfg.rsi,c.rsi,null,[30,70]],['showMacd','MACD ('+[cfg.macdFast,cfg.macdSlow,cfg.macdSignal].join(',')+')',c.macd,c.signal,null],['showStoch','Stochastic (14,3)',c.stoch,null,[20,80]],['showAtr','ATR 14',c.atr,null,null],['showAdx','ADX 14',c.adx,null,[20,40]],['showCci','CCI 20',c.cci,null,[-100,100]],['showRoc','ROC 12',c.roc,null,null],['showWilliams','Williams %R 14',c.will,null,[-80,-20]],['showObv','OBV',c.obv,null,null],['showMfi','MFI 14',c.mfi,null,[20,80]]];
+ const selected=specs.filter(([id,,v])=>document.getElementById(id)?.checked&&v?.length);
+ if(!selected.length){host.style.display='none';return;}host.style.display='block';
+ selected.forEach(([id,title])=>{const item=document.createElement('span');item.className='legend-item';item.innerHTML='<i style="background:'+colors[id]+'"></i>'+title;legend.appendChild(item);});
+ const W=900,rowH=selected.length>5?86:105,H=Math.max(150,selected.length*rowH+18);svg.attr('viewBox','0 0 '+W+' '+H);
+ const left=72,right=24,innerW=W-left-right;
+ selected.forEach(([id,title,values,second,levels],index)=>{
+  const top=10+index*rowH,hh=rowH-18,all=(second?values.concat(second):values).filter(d=>Number.isFinite(d.value));if(!all.length)return;
+  let lo=d3.min(all,d=>d.value),hi=d3.max(all,d=>d.value);if(levels){lo=Math.min(lo,levels[0]);hi=Math.max(hi,levels[1]);}
+  const pad=(hi-lo)*.12||1,y=d3.scaleLinear().domain([lo-pad,hi+pad]).nice().range([top+hh,top]),g=svg.append('g');
+  g.append('line').attr('x1',left).attr('x2',W-right).attr('y1',top+hh+5).attr('y2',top+hh+5).attr('stroke','#e8edf4');
+  g.append('text').attr('x',left-10).attr('y',top+12).attr('text-anchor','end').attr('font-size',10).attr('fill','#64748b').text(title);
+  g.append('g').attr('transform','translate('+left+',0)').call(d3.axisLeft(y).ticks(2)).call(q=>q.selectAll('text').attr('font-size',9)).call(q=>q.selectAll('line').attr('x2',innerW).attr('stroke','#edf1f6'));
+  if(levels)levels.forEach(v=>g.append('line').attr('x1',left).attr('x2',W-right).attr('y1',y(v)).attr('y2',y(v)).attr('stroke','#cbd5e1').attr('stroke-dasharray','3 3'));
+  const line=d3.line().defined(d=>Number.isFinite(d.value)).x(d=>left+x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX);
+  g.append('path').datum(values).attr('d',line).attr('fill','none').attr('stroke',colors[id]).attr('stroke-width',2);
+  if(second)g.append('path').datum(second).attr('d',line).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.5).attr('stroke-dasharray','4 2');
+ });
 }
 
 async function loadHistory(){
@@ -742,9 +733,6 @@ async function loadHistory(){
   if(document.getElementById('sma20').checked){
    const avg=movingAverage(indicatorConfig().sma);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.8);
   }
-  if(document.getElementById('sma50').checked){
-   const avg=movingAverage(50);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#7c3aed').attr('stroke-width',1.8);
-  }
   if(document.getElementById('showBollinger').checked && points.length>=indicatorConfig().bbPeriod){
    const bp=indicatorConfig().bbPeriod,bd=indicatorConfig().bbDeviation;
    const bands=points.map((p,i)=>{
@@ -758,7 +746,7 @@ async function loadHistory(){
   }
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
-  addOverlay('ema9',tech.ema9,'#dc2626');addOverlay('ema21',emaSeries(points,indicatorConfig().ema),'#0891b2');addOverlay('ema50',tech.ema50,'#7c3aed');addOverlay('ema200',tech.ema200,'#be185d');
+  addOverlay('ema21',emaSeries(points,indicatorConfig().ema),'#0891b2');
   if(document.getElementById('showVwap').checked && interval!=='day') addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
   if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#64748b','3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#64748b','3 3');}
   if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#9333ea','3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#9333ea','3 3');}
@@ -771,21 +759,7 @@ async function loadHistory(){
    addOverlay('showIchimoku',ichi.map(d=>({date:d.date,value:d.spanB})),'#ea580c','3 2');
   }
   renderExtraIndicators(points,x,w);
-  const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
-  if(document.getElementById('showRsi').checked && points.length>indicatorConfig().rsi){
-   rsiPanel.style.display='block';
-   const period=indicatorConfig().rsi;document.getElementById('rsiPanelTitle').textContent='Relative Strength Index · '+period+' periods';const changes=points.slice(1).map((p,i)=>p.close-points[i].close);
-   let gains=0,losses=0;for(let i=0;i<period;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
-   let avgGain=gains/period,avgLoss=losses/period;
-   const rsiValues=[{date:points[period].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
-   for(let i=period;i<changes.length;i++){avgGain=(avgGain*(period-1)+Math.max(0,changes[i]))/period;avgLoss=(avgLoss*(period-1)+Math.max(0,-changes[i]))/period;rsiValues.push({date:points[i+1].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)});}
-   const rg=rsiSvg.append('g').attr('transform','translate('+margin.left+',10)'),rh=110;
-   const ry=d3.scaleLinear().domain([0,100]).range([rh,0]);
-   rg.append('g').call(d3.axisLeft(ry).tickValues([30,50,70])).call(s=>s.selectAll('line').attr('x2',w).attr('stroke','#e8edf4'));
-   rg.append('path').datum(rsiValues).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>ry(d.value))).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',1.8);
-   rg.append('text').attr('x',w-4).attr('y',12).attr('text-anchor','end').attr('fill','#0f766e').attr('font-size',11).text('Above 70: stronger momentum · Below 30: weaker momentum');
-  }else{rsiPanel.style.display='none';}
-  renderChartLegend();
+  renderExtraIndicators(points,x,w);
   const focus=g.append('g').style('display','none');
   focus.append('line').attr('y1',0).attr('y2',h).attr('stroke','#94a3b8').attr('stroke-dasharray','4 4');
   focus.append('circle').attr('r',5).attr('fill','#2563eb').attr('stroke','white').attr('stroke-width',2);
@@ -805,8 +779,8 @@ async function loadHistory(){
 }
 
 function renderChartLegend(){
- const colors={price:'#2563eb',sma20:'#d97706',sma50:'#7c3aed',ema9:'#dc2626',ema21:'#0891b2',ema50:'#7c3aed',ema200:'#be185d',showBollinger:'#0d9488',showVwap:'#0f766e',showIchimoku:'#ea580c',showKeltner:'#64748b',showDonchian:'#9333ea'};
- const labels={price:'Price',sma20:'SMA '+indicatorConfig().sma,sma50:'SMA 50',ema9:'EMA 9',ema21:'EMA '+indicatorConfig().ema,ema50:'EMA 50',ema200:'EMA 200',showBollinger:'Bollinger Bands',showVwap:'VWAP',showIchimoku:'Ichimoku',showKeltner:'Keltner',showDonchian:'Donchian'};
+ const colors={price:'#2563eb',sma20:'#d97706',ema21:'#0891b2',showBollinger:'#0d9488',showVwap:'#0f766e',showIchimoku:'#ea5800',showKeltner:'#64748b',showDonchian:'#9333ea'};
+ const labels={price:'Price',sma20:'SMA '+indicatorConfig().sma,ema21:'EMA '+indicatorConfig().ema,showBollinger:'Bollinger Bands',showVwap:'VWAP',showIchimoku:'Ichimoku',showKeltner:'Keltner',showDonchian:'Donchian'};
  const items=[['price',true],...Object.keys(labels).filter(k=>k!=='price').map(k=>[k,document.getElementById(k)?.checked && !(k==='showVwap'&&document.getElementById('chartInterval').value==='day')])].filter(x=>x[1]);
  document.getElementById('chartLegend').innerHTML=items.map(([k])=>'<span class="legend-item"><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>').join('');
 }
@@ -815,7 +789,7 @@ document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
-['sma20','sma50','showRsi','showBollinger','ema9','ema21','ema50','ema200','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
+['sma20','showRsi','showBollinger','ema21','showVwap','showIchimoku','showKeltner','showDonchian','showMacd','showStoch','showAtr','showAdx','showCci','showRoc','showWilliams','showObv','showMfi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 initIndicatorConfig();
 
 
