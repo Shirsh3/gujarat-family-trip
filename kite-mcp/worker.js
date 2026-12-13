@@ -725,7 +725,7 @@ function renderExtraIndicators(points,x,w){
  const host=document.getElementById('combinedIndicatorPanel'),svg=d3.select('#combinedIndicatorChart'),legend=document.getElementById('combinedIndicatorLegend');
  svg.selectAll('*').remove();legend.innerHTML='';
  const c=technicalSeries(points),cfg=indicatorConfig(),colors=Object.fromEntries(INDICATOR_META.map(([id,,fallback])=>[id,indicatorColor(id)]));
- const specs=[['showRsi','RSI '+cfg.rsi,c.rsi,null,[30,70]],['showMacd','MACD ('+[cfg.macdFast,cfg.macdSlow,cfg.macdSignal].join(',')+')',c.macd,c.signal,null],['showStoch','Stochastic (14,3)',c.stoch,null,[20,80]],['showAtr','ATR 14',c.atr,null,null],['showAdx','ADX 14',c.adx,null,[20,40]],['showCci','CCI 20',c.cci,null,[-100,100]],['showRoc','ROC 12',c.roc,null,null],['showWilliams','Williams %R 14',c.will,null,[-80,-20]],['showObv','OBV',c.obv,null,null],['showMfi','MFI 14',c.mfi,null,[20,80]]];
+ const specs=[['showMacd','MACD ('+[cfg.macdFast,cfg.macdSlow,cfg.macdSignal].join(',')+')',c.macd,c.signal,null],['showRsi','RSI '+cfg.rsi,c.rsi,null,[30,70]],['showStoch','Stochastic (14,3)',c.stoch,null,[20,80]],['showAtr','ATR 14',c.atr,null,null],['showAdx','ADX 14',c.adx,null,[20,40]],['showCci','CCI 20',c.cci,null,[-100,100]],['showRoc','ROC 12',c.roc,null,null],['showWilliams','Williams %R 14',c.will,null,[-80,-20]],['showObv','OBV',c.obv,null,null],['showMfi','MFI 14',c.mfi,null,[20,80]]];
  const selected=specs.filter(([id,,v])=>document.getElementById(id)?.checked&&v?.length);
  if(!selected.length){host.style.display='none';return;}host.style.display='block';
  selected.forEach(([id,title])=>{const item=document.createElement('span');item.className='legend-item';item.innerHTML='<i style="background:'+colors[id]+'"></i>'+title;legend.appendChild(item);});
@@ -740,8 +740,14 @@ function renderExtraIndicators(points,x,w){
   g.append('g').attr('transform','translate('+left+',0)').call(d3.axisLeft(y).ticks(2)).call(q=>q.selectAll('text').attr('font-size',9)).call(q=>q.selectAll('line').attr('x2',innerW).attr('stroke','#edf1f6'));
   if(levels)levels.forEach(v=>g.append('line').attr('x1',left).attr('x2',W-right).attr('y1',y(v)).attr('y2',y(v)).attr('stroke','#cbd5e1').attr('stroke-dasharray','3 3'));
   const line=d3.line().defined(d=>Number.isFinite(d.value)).x(d=>left+x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX);
-  g.append('path').datum(values).attr('d',line).attr('fill','none').attr('stroke',colors[id]).attr('stroke-width',2);
-  if(second)g.append('path').datum(second).attr('d',line).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.5).attr('stroke-dasharray','4 2');
+  if(id==='showMacd'){
+   const signalByDate=new Map((second||[]).map(d=>[String(d.date),d.value]));
+   const hist=values.map(d=>({date:d.date,value:d.value-(signalByDate.get(String(d.date))||0)}));
+   const zero=y(0);
+   g.selectAll('.macd-bar').data(hist).join('rect').attr('class','macd-bar').attr('x',d=>left+x(new Date(d.date))-2).attr('y',d=>Math.min(zero,y(d.value))).attr('width',4).attr('height',d=>Math.max(1,Math.abs(zero-y(d.value)))).attr('fill',d=>d.value>=0?'#86c99a':'#e89a9a').attr('opacity',.9);
+  }
+  g.append('path').datum(values).attr('d',line).attr('fill','none').attr('stroke',colors[id]).attr('stroke-width',1.8);
+  if(second)g.append('path').datum(second).attr('d',line).attr('fill','none').attr('stroke','#dc2626').attr('stroke-width',1.5);
  });
 }
 
@@ -769,10 +775,12 @@ async function loadHistory(){
   const y=d3.scaleLinear().domain([extent[0]-pad,extent[1]+pad]).nice().range([h,0]);
   g.append('g').attr('class','grid').call(d3.axisLeft(y).ticks(5).tickSize(-w).tickFormat(d=>money(d))).call(s=>s.select('.domain').remove()).call(s=>s.selectAll('line').attr('stroke','#e8edf4'));
   g.append('g').attr('transform','translate(0,'+h+')').call(d3.axisBottom(x).ticks(6).tickFormat(d3.timeFormat('%d %b')));
-  const line=d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.close)).curve(d3.curveMonotoneX);
-  const area=d3.area().x(d=>x(new Date(d.date))).y0(h).y1(d=>y(d.close)).curve(d3.curveMonotoneX);
-  g.append('path').datum(points).attr('d',area).attr('fill','#2563eb').attr('opacity',.10);
-  g.append('path').datum(points).attr('d',line).attr('fill','none').attr('stroke','#2563eb').attr('stroke-width',2.5);
+  // TradingView-style OHLC candles: green for up candles, red for down candles.
+  const candleStep=points.length>1?Math.abs(x(new Date(points[1].date))-x(new Date(points[0].date))):8;
+  const candleWidth=Math.max(2,Math.min(11,candleStep*.68));
+  const candles=g.append('g').attr('class','candles').selectAll('g').data(points).join('g').attr('transform',d=>'translate('+x(new Date(d.date))+',0)');
+  candles.append('line').attr('y1',d=>y(Number.isFinite(+d.high)?+d.high:+d.close)).attr('y2',d=>y(Number.isFinite(+d.low)?+d.low:+d.close)).attr('stroke',d=>(+d.close)>=(+d.open)?'#16a34a':'#dc2626').attr('stroke-width',1.2);
+  candles.append('rect').attr('x',-candleWidth/2).attr('y',d=>y(Math.max(+d.open,+d.close))).attr('width',candleWidth).attr('height',d=>Math.max(1,Math.abs(y(+d.open)-y(+d.close)))).attr('fill',d=>(+d.close)>=(+d.open)?'#16a34a':'#dc2626').attr('stroke',d=>(+d.close)>=(+d.open)?'#15803d':'#b91c1c').attr('stroke-width',.5);
   function movingAverage(period){
    return points.map((p,i)=>({date:p.date,value:i+1<period?null:d3.mean(points.slice(i-period+1,i+1),x=>x.close)})).filter(x=>x.value!==null);
   }
@@ -787,8 +795,10 @@ async function loadHistory(){
     return {date:p.date,upper:mean+bd*sd,lower:mean-bd*sd};
    }).filter(Boolean);
    const bandLine=(key)=>d3.line().x(d=>x(new Date(d.date))).y(d=>y(d[key])).curve(d3.curveMonotoneX);
-   g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
-   g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
+   const bandArea=d3.area().x(d=>x(new Date(d.date))).y0(d=>y(d.lower)).y1(d=>y(d.upper)).curve(d3.curveMonotoneX);
+   g.append('path').datum(bands).attr('d',bandArea).attr('fill',indicatorColor('showBollinger')).attr('opacity',.18);
+   g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4);
+   g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke',indicatorColor('showBollinger')).attr('stroke-width',1.4);
   }
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
