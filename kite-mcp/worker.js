@@ -1041,7 +1041,7 @@ function applyQuickChartRange(){
  const preset=document.getElementById('chartQuickRange').value,interval=document.getElementById('chartInterval').value;
  const now=new Date(),from=new Date(now),days={'7d':7,'30d':30,'90d':90,'6m':180,'1y':365};
  if(preset==='custom')return;
- if(preset==='1y'&&interval!=='day')document.getElementById('chartInterval').value='day';
+ if((preset==='6m'||preset==='1y')&&interval!=='day')document.getElementById('chartInterval').value='day';
  const rangeDays=days[preset]||90;from.setDate(from.getDate()-rangeDays);
  document.getElementById('chartFrom').value=localDateTimeValue(from);
  document.getElementById('chartTo').value=localDateTimeValue(now);
