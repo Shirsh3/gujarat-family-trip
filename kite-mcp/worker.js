@@ -185,17 +185,25 @@ const READ_ONLY_ENDPOINTS = {
 };
 
 async function callAquilaText(env, instructions, input, maxTokens=700) {
-  const apiKey=await env.OPENAI_API_KEY.get();
-  if(!apiKey)throw new Error("The shared OpenAI Secret Store key is unavailable.");
+  if(!env.OPENAI_API_KEY||typeof env.OPENAI_API_KEY.get!=="function")throw new Error("OpenAI Secret Store binding OPENAI_API_KEY is missing from this Worker.");
+  let apiKey;
+  try{apiKey=await env.OPENAI_API_KEY.get();}catch(error){console.error("AQUILA OpenAI Secret Store read failed:",error?.message||"unknown error");throw new Error("Could not read OPENAI_API_KEY from Cloudflare Secret Store. Verify the Worker binding and secret access.");}
+  if(!apiKey)throw new Error("OPENAI_API_KEY was returned empty by Cloudflare Secret Store. Check the secret name and value.");
   const response=await fetch("https://api.openai.com/v1/responses",{
     method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
     body:JSON.stringify({model:"gpt-4o-mini",instructions,input,max_output_tokens:maxTokens}),
     signal:AbortSignal.timeout(30000)
   });
   const payload=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(response.status===429?"AI is busy. Please try again shortly.":"OpenAI could not complete the request. Check the shared Secret Store configuration.");
-  const output=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\n").trim();
-  if(!output)throw new Error("AI returned an empty response. Please retry.");
+  if(!response.ok){
+    const detail=String(payload?.error?.message||"No error details returned by OpenAI.").replace(/[\\r\\n]+/g," ").slice(0,260);
+    console.error("AQUILA OpenAI request failed:",response.status,detail);
+    if(response.status===429)throw new Error("OpenAI rate limit or quota reached (429): "+detail);
+    if(response.status===401)throw new Error("OpenAI rejected the configured API key (401). Verify the shared Secret Store key.");
+    throw new Error("OpenAI API request failed ("+response.status+"): "+detail);
+  }
+  const output=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\\n").trim();
+  if(!output)throw new Error("OpenAI returned no output text. Response status was successful but output was empty.");
   return output;
 }
 async function summarizeAquilaChat(env, body) {
@@ -1376,9 +1384,11 @@ export default {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
-      if (!env.KITE_DB || !env.AQUILA_CREDENTIALS_KEY || !env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_ENCRYPTED_API_SECRET) {
-        return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
+      if (!env.KITE_DB) {
+        return json({ error: "AQUILA D1 database binding KITE_DB is unavailable." }, 503);
       }
+      // AI demo mode and saved-chat operations do not require Zerodha credentials.
+      // Live portfolio requests validate Zerodha credentials in the relevant Kite API helpers.
 
 
        if(url.pathname==="/api/ai/chat"&&request.method==="GET"){
