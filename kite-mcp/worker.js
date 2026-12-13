@@ -178,8 +178,13 @@ export default {
     }
 
     if (url.pathname === "/zerodha/login" && request.method === "GET") {
-      if (!env.AQUILA_ENCRYPTED_API_KEY || !env.AQUILA_CREDENTIALS_KEY || !env.KITE_DB) {
-        return html("Setup incomplete", "AQUILA credentials or database binding are not configured.", 503);
+      const missing = [];
+      if (!env.AQUILA_ENCRYPTED_API_KEY) missing.push("AQUILA_ENCRYPTED_API_KEY");
+      if (!env.AQUILA_ENCRYPTED_API_SECRET) missing.push("AQUILA_ENCRYPTED_API_SECRET");
+      if (!env.AQUILA_CREDENTIALS_KEY) missing.push("AQUILA_CREDENTIALS_KEY");
+      if (!env.KITE_DB) missing.push("KITE_DB (D1 binding)");
+      if (missing.length) {
+        return html("Setup incomplete", "Missing Worker configuration: " + missing.join(", ") + ". Check Production secrets and D1 bindings.", 503);
       }
 
       try {
