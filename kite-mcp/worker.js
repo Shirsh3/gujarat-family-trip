@@ -423,6 +423,7 @@ input,select{font:inherit}
 <label><input type="checkbox" id="sma20" checked> Simple Moving Average · 20</label>
 <label><input type="checkbox" id="sma50"> Simple Moving Average · 50</label>
 <label><input type="checkbox" id="showRsi"> Relative Strength Index · 14</label>
+<label><input type="checkbox" id="showBollinger"> Bollinger Bands · 20, 2σ</label>
 </div><div class="small" style="margin-bottom:0">SMA overlays appear on the price chart. RSI appears in its own 0–100 panel below the price chart.</div></div>
 <div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 2px 10px;font-size:13px;color:#475569">
 
@@ -480,7 +481,7 @@ const DEMO_HOLDINGS=[
  {tradingsymbol:'BHARTIARTL',exchange:'NSE',quantity:25,averagePrice:1420,lastPrice:1585,currentValue:39625,pnl:4125,instrumentToken:''},
  {tradingsymbol:'NIFTYBEES',exchange:'NSE',quantity:150,averagePrice:245,lastPrice:262,currentValue:39300,pnl:2550,instrumentToken:''}
 ];
-const DEMO_TOTALS={investedValue:355000,currentValue:377600,pnl:22600};
+const DEMO_TOTALS={investedValue:352290,currentValue:377600,pnl:25310};
 const DEMO_CANDLES=Array.from({length:180},(_,i)=>{
  const trend=2200+i*2.2+Math.sin(i/8)*55+Math.sin(i/3.4)*18;
  const open=trend+(Math.sin(i*1.7)*12),close=trend+(Math.cos(i*1.2)*17);
@@ -619,6 +620,16 @@ async function loadHistory(){
   if(document.getElementById('sma50').checked){
    const avg=movingAverage(50);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#7c3aed').attr('stroke-width',1.8);
   }
+  if(document.getElementById('showBollinger').checked && points.length>=20){
+   const bands=points.map((p,i)=>{
+    if(i<19)return null;
+    const window=points.slice(i-19,i+1),mean=d3.mean(window,d=>d.close),sd=Math.sqrt(d3.mean(window,d=>(d.close-mean)**2));
+    return {date:p.date,upper:mean+2*sd,lower:mean-2*sd};
+   }).filter(Boolean);
+   const bandLine=(key)=>d3.line().x(d=>x(new Date(d.date))).y(d=>y(d[key])).curve(d3.curveMonotoneX);
+   g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
+   g.append('path').datum(bands).attr('d',bandLine('lower')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
+  }
   const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
   if(document.getElementById('showRsi').checked && points.length>15){
    rsiPanel.style.display='block';
@@ -655,7 +666,7 @@ document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
 document.getElementById('chartInterval').addEventListener('change',loadHistory);
-['sma20','sma50','showRsi'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
+['sma20','sma50','showRsi','showBollinger'].forEach(id=>document.getElementById(id).addEventListener('change',loadHistory));
 
 
 const ACCOUNT_VIEWS={
