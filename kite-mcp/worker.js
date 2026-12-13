@@ -1183,8 +1183,15 @@ async function askAquila(){
  const question=input.value.trim();if(!question||button.disabled)return;
  appendAiMessage('user',question,{actions:false});input.value='';button.disabled=true;showAiThinking();status.textContent='Analysing your question and saved conversation…';
  try{
-  if(isDemo()){document.getElementById('aiThinking')?.remove();appendAiMessage('assistant','Switch off Demo data and refresh to analyse your authenticated Zerodha portfolio. Demo/sample data is never sent to AQUILA AI.');status.textContent='Live Zerodha data required.';button.disabled=false;return;}
-  const body={question};
+  // Demo mode is deliberately blocked from AI analysis; never send sample data.
+  if (isDemo()) {
+   document.getElementById('aiThinking')?.remove();
+   appendAiMessage('assistant', 'Switch off Demo data and refresh to analyse your authenticated Zerodha portfolio. Demo/sample data is never sent to AQUILA AI.');
+   status.textContent = 'Live Zerodha data required.';
+   button.disabled = false;
+   return;
+  }
+  const body = { question };
   const response=await fetch('/api/ai/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'AI request failed.');
   document.getElementById('aiThinking')?.remove();const bubble=appendAiMessage('assistant','',{actions:false});await typeAiAnswer(bubble,result.answer);
