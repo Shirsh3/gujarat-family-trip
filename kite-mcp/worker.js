@@ -196,13 +196,13 @@ async function callAquilaText(env, instructions, input, maxTokens=700) {
   });
   const payload=await response.json().catch(()=>null);
   if(!response.ok){
-    const detail=String(payload?.error?.message||"No error details returned by OpenAI.").replace(/[\\r\\n]+/g," ").slice(0,260);
+    const detail=String(payload?.error?.message||"No error details returned by OpenAI.").replace(/[\r\n]+/g," ").slice(0,260);
     console.error("AQUILA OpenAI request failed:",response.status,detail);
     if(response.status===429)throw new Error("OpenAI rate limit or quota reached (429): "+detail);
     if(response.status===401)throw new Error("OpenAI rejected the configured API key (401). Verify the shared Secret Store key.");
     throw new Error("OpenAI API request failed ("+response.status+"): "+detail);
   }
-  const output=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\\n").trim();
+  const output=(payload?.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==="output_text").map(item=>item.text).join("\n").trim();
   if(!output)throw new Error("OpenAI returned no output text. Response status was successful but output was empty.");
   return output;
 }
