@@ -165,6 +165,52 @@ const READ_ONLY_ENDPOINTS = {
 };
 
 
+
+async function ensureDefaultWatchlist(env) {
+  let row=await env.KITE_DB.prepare("SELECT id FROM aquila_watchlists ORDER BY id LIMIT 1").first();
+  if(!row){await env.KITE_DB.prepare("INSERT INTO aquila_watchlists(name) VALUES ('My Watchlist')").run();row=await env.KITE_DB.prepare("SELECT id FROM aquila_watchlists ORDER BY id LIMIT 1").first();}
+  return row.id;
+}
+async function searchInstruments(env, query, exchange="NSE") {
+  const q=String(query||"").trim().toUpperCase();
+  if(q.length<2||q.length>30)throw new Error("Enter at least 2 characters to search.");
+  if(!["NSE","BSE","NFO","MCX","CDS","BFO"].includes(exchange))throw new Error("Unsupported exchange.");
+  const credentials=await aquilaCredentials(env),token=await getStoredAccessToken(env);
+  const response=await fetch("https://api.kite.trade/instruments/"+exchange,{headers:{"X-Kite-Version":"3","Authorization":"token "+credentials.apiKey+":"+token},signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw new Error("Unable to retrieve instrument list from Zerodha.");
+  const csv=await response.text(),lines=csv.split(/\r?\n/),results=[];
+  for(let i=1;i<lines.length&&results.length<30;i++){
+    const fields=lines[i].split(",");
+    if(!fields[0]||!fields[2])continue;
+    const symbol=fields[2].replace(/^"|"$/g,""),name=(fields[3]||"").replace(/^"|"$/g,"");
+    if(symbol.includes(q)||name.toUpperCase().includes(q)){
+      results.push({instrumentToken:fields[0],tradingsymbol:symbol,name,exchange:fields[11]||exchange,segment:fields[9]||"",instrumentType:fields[10]||""});
+    }
+  }
+  return results;
+}
+async function getWatchlist(env) {
+  const id=await ensureDefaultWatchlist(env);
+  const result=await env.KITE_DB.prepare("SELECT id, exchange, tradingsymbol, instrument_token FROM aquila_watchlist_items WHERE watchlist_id=? ORDER BY id").bind(id).all();
+  const items=result.results||[];
+  if(!items.length)return {watchlistId:id,name:"My Watchlist",items:[],fetchedAt:new Date().toISOString()};
+  const keys=items.map(x=>x.exchange+":"+x.tradingsymbol);
+  const quotes=await kiteGet(env,"/quote", {i:keys});
+  return {watchlistId:id,name:"My Watchlist",items:items.map(x=>({id:x.id,exchange:x.exchange,tradingsymbol:x.tradingsymbol,instrumentToken:x.instrument_token,quote:quotes?.[x.exchange+":"+x.tradingsymbol]||null})),fetchedAt:new Date().toISOString()};
+}
+async function addWatchlistItem(env, body) {
+  const exchange=String(body.exchange||"").toUpperCase(),symbol=String(body.tradingsymbol||"").toUpperCase(),instrumentToken=String(body.instrument_token||"");
+  if(!/^(NSE|BSE|NFO|MCX|CDS|BFO)$/.test(exchange)||!/^[A-Z0-9&._-]{1,30}$/.test(symbol)||!/^\d{1,12}$/.test(instrumentToken))throw new Error("Invalid instrument selection.");
+  const id=await ensureDefaultWatchlist(env);
+  await env.KITE_DB.prepare("INSERT OR IGNORE INTO aquila_watchlist_items(watchlist_id,exchange,tradingsymbol,instrument_token) VALUES(?,?,?,?)").bind(id,exchange,symbol,instrumentToken).run();
+  return getWatchlist(env);
+}
+async function removeWatchlistItem(env, id) {
+  if(!/^\d+$/.test(String(id)))throw new Error("Invalid watchlist item.");
+  await env.KITE_DB.prepare("DELETE FROM aquila_watchlist_items WHERE id=?").bind(Number(id)).run();
+  return getWatchlist(env);
+}
+
 function indiaDateKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
@@ -610,7 +656,7 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
-    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname === "/api/portfolio/snapshot" && request.method === "POST"))) {
+    if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items"].includes(url.pathname)) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
 
@@ -618,6 +664,23 @@ export default {
         return json({ error: "AQUILA portfolio configuration is incomplete." }, 503);
       }
 
+
+      if(url.pathname==="/api/instruments/search"&&request.method==="GET"){
+        try{return json({results:await searchInstruments(env,url.searchParams.get("q"),url.searchParams.get("exchange")||"NSE")});}
+        catch(error){return json({error:error instanceof Error?error.message:"Instrument search failed."},502);}
+      }
+      if(url.pathname==="/api/watchlist"&&request.method==="GET"){
+        try{return json(await getWatchlist(env));}
+        catch(error){return json({error:error instanceof Error?error.message:"Unable to load watchlist."},502);}
+      }
+      if(url.pathname==="/api/watchlist/items"&&request.method==="POST"){
+        try{const body=await request.json();return json(await addWatchlistItem(env,body));}
+        catch(error){return json({error:error instanceof Error?error.message:"Unable to add instrument."},400);}
+      }
+      if(url.pathname.startsWith("/api/watchlist/items/")&&request.method==="DELETE"){
+        try{return json(await removeWatchlistItem(env,url.pathname.split("/").pop()));}
+        catch(error){return json({error:error instanceof Error?error.message:"Unable to remove instrument."},400);}
+      }
 
       if (url.pathname === "/api/portfolio/snapshots" && request.method === "GET") {
         try { return json(await getPortfolioSnapshots(env)); }
