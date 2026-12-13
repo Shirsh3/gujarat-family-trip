@@ -18,7 +18,27 @@ function html(title, message, status = 200) {
 body{font:16px system-ui,sans-serif;max-width:620px;margin:12vh auto;padding:24px;color:#172033}
 main{border:1px solid #d8dee9;border-radius:16px;padding:28px}
 h1{font-size:1.4rem}p{line-height:1.6;color:#475569}
-</style></head><body><main><h1>${title}</h1><p>${message}</p></main></body></html>`, {
+</style></head><body>
+<aside class="app-sidebar">
+<div class="brand">AQUILA</div><div class="brand-sub">INVESTMENT TERMINAL</div>
+<div class="nav-label">Workspace</div>
+<button class="nav-link active" data-page="overview"><span class="nav-ico">⌂</span><span class="nav-text">Overview</span></button>
+<button class="nav-link" data-page="market"><span class="nav-ico">◉</span><span class="nav-text">Marketwatch</span></button>
+<button class="nav-link" data-page="charts"><span class="nav-ico">⌁</span><span class="nav-text">Charts</span></button>
+<div class="nav-label">Investments</div>
+<button class="nav-link" data-page="portfolio"><span class="nav-ico">▤</span><span class="nav-text">Portfolio</span></button>
+<button class="nav-link" data-page="activity"><span class="nav-ico">⇄</span><span class="nav-text">Orders & trades</span></button>
+<button class="nav-link" data-page="funds"><span class="nav-ico">₹</span><span class="nav-text">Funds & account</span></button>
+<button class="nav-link" data-page="performance"><span class="nav-ico">⌁</span><span class="nav-text">Performance</span></button>
+<div class="sidebar-foot">READ-ONLY MODE<br>All trading remains in Zerodha.</div>
+</aside><main>
+<div class="terminal-top"><div><div class="terminal-title" id="pageTitle">Overview</div><div class="terminal-sub">Market and portfolio intelligence · Read-only connection</div></div><button id="refresh">Refresh data</button></div>
+<div class="market-strip">
+<div class="market-tile"><div class="label">Connection</div><strong id="connectionState">Checking…</strong></div>
+<div class="market-tile"><div class="label">Holdings</div><strong id="holdingCount">—</strong></div>
+<div class="market-tile"><div class="label">Portfolio value</div><strong id="overviewValue">—</strong></div>
+<div class="market-tile"><div class="label">Total P&amp;L</div><strong id="overviewPnl">—</strong></div>
+</div><h1>${title}</h1><p>${message}</p></main></body></html>`, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -324,6 +344,27 @@ select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;
 .metric{background:#f8fafc;border-radius:10px;padding:14px}.metric strong{display:block;font-size:20px;margin-top:6px}
 .datatable{width:100%;border-collapse:collapse}.datatable td,.datatable th{text-align:left;padding:10px 12px;border-bottom:1px solid #eef2f7;white-space:normal}
 @media(max-width:760px){.chartgrid{grid-template-columns:1fr}.metricgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.app-sidebar{position:fixed;inset:0 auto 0 0;width:236px;background:#111827;color:#e5e7eb;padding:22px 14px;z-index:20;display:flex;flex-direction:column}
+.brand{font-size:23px;font-weight:800;letter-spacing:1.8px;padding:4px 12px 2px;color:#fff}
+.brand-sub{font-size:11px;color:#9ca3af;padding:0 12px 25px;letter-spacing:.8px}
+.nav-label{font-size:10px;text-transform:uppercase;letter-spacing:1.4px;color:#64748b;padding:16px 12px 7px}
+.nav-link{border:0;background:transparent;color:#cbd5e1;text-align:left;width:100%;padding:11px 12px;border-radius:8px;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:550}
+.nav-link:hover,.nav-link.active{background:#263449;color:white}
+.sidebar-foot{margin-top:auto;padding:12px;color:#94a3b8;font-size:11px;line-height:1.6}
+body{padding-left:236px}
+main{max-width:1440px;margin:26px auto;padding:0 26px}
+.terminal-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;gap:12px;flex-wrap:wrap}
+.terminal-title{font-size:25px;font-weight:750}.terminal-sub{font-size:12px;color:#64748b;margin-top:3px}
+.market-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.market-tile{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:13px 15px}
+.market-tile .label{font-size:11px;text-transform:uppercase;letter-spacing:.5px}.market-tile strong{display:block;font-size:17px;margin-top:5px}
+.page-section{display:none}.page-section.active{display:block}
+.nav-link .nav-ico{width:18px;text-align:center;opacity:.85}
+button.secondary{background:#e9eef5;color:#172033}
+input,select{font:inherit}
+@media(max-width:900px){.app-sidebar{width:70px;padding:18px 8px}.brand{font-size:14px;padding:5px}.brand-sub,.nav-label,.nav-link .nav-text,.sidebar-foot{display:none}.nav-link{justify-content:center;padding:13px 6px}body{padding-left:70px}main{padding:0 14px}.market-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.app-sidebar{position:fixed;inset:auto 0 0;width:100%;height:62px;flex-direction:row;padding:5px 4px;justify-content:space-around}.brand,.brand-sub,.nav-label,.sidebar-foot{display:none}.nav-link{width:auto;flex:1;justify-content:center;padding:8px 2px}.nav-link .nav-text{display:block;font-size:10px}body{padding:0 0 68px}main{margin:15px auto;padding:0 10px}.market-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.value{font-size:22px}main{margin:22px auto}}
 </style></head><body><main>
 <div class="top"><div><h1>AQUILA Portfolio</h1><div class="muted">Read-only Zerodha holdings</div></div><button id="refresh">Refresh holdings</button></div>
@@ -380,6 +421,11 @@ async function load(){
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Unable to load portfolio.');
   document.getElementById('current').textContent=money(data.totals.currentValue);
+  document.getElementById('connectionState').textContent='Connected';
+  document.getElementById('holdingCount').textContent=String(data.holdingsCount);
+  document.getElementById('overviewValue').textContent=money(data.totals.currentValue);
+  document.getElementById('overviewPnl').textContent=money(data.totals.pnl);
+
   document.getElementById('invested').textContent=money(data.totals.investedValue);
   const pnl=document.getElementById('pnl');pnl.textContent=money(data.totals.pnl);
   pnl.className='value '+(data.totals.pnl>=0?'positive':'negative');
@@ -619,7 +665,31 @@ document.getElementById('watchRows').addEventListener('click',async e=>{
  }catch(error){document.getElementById('watchStatus').textContent=error.message;button.disabled=false;}
 });
 
+
+function setupNavigation(){
+ const sections=[...document.querySelectorAll('main > section')];
+ const groups={
+  overview:sections.filter(s=>/Marketwatch|Equity holdings|Portfolio performance/.test(s.querySelector('h2')?.textContent||'')),
+  market:sections.filter(s=>/Marketwatch/.test(s.querySelector('h2')?.textContent||'')),
+  charts:sections.filter(s=>/Market history/.test(s.querySelector('h2')?.textContent||'')),
+  portfolio:sections.filter(s=>/Equity holdings|Portfolio allocation|Holding-wise/.test(s.querySelector('h2')?.textContent||'')),
+  activity:sections.filter(s=>/Account intelligence/.test(s.querySelector('h2')?.textContent||'')),
+  funds:sections.filter(s=>/Account intelligence/.test(s.querySelector('h2')?.textContent||'')),
+  performance:sections.filter(s=>/Portfolio performance/.test(s.querySelector('h2')?.textContent||''))
+ };
+ const all=[...new Set(sections)];
+ function show(page){
+  all.forEach(s=>s.style.display='none');
+  (groups[page]||groups.overview).forEach(s=>s.style.display='block');
+  document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+  document.getElementById('pageTitle').textContent=({overview:'Overview',market:'Marketwatch',charts:'Charts',portfolio:'Portfolio',activity:'Orders & trades',funds:'Funds & account',performance:'Performance'})[page]||'Overview';
+ }
+ document.querySelectorAll('.nav-link').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)));
+ show('overview');
+}
+
 document.getElementById('refresh').addEventListener('click',load);load();loadResource();
+setupNavigation();
 loadWatchlist();
 loadSnapshots();
 </script></body></html>`;
