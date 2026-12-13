@@ -632,20 +632,27 @@ function indicatorConfig(){
  const saved=JSON.parse(localStorage.getItem('aquila.indicatorConfig')||'{}');
  return Object.fromEntries(Object.entries(INDICATOR_DEFAULTS).map(([k,v])=>[k,Number(saved[k])||v]));
 }
+function updateIndicatorCheckboxLabels(){
+ const cfg=indicatorConfig();
+ const sma=document.getElementById('sma20'),ema=document.getElementById('ema21');
+ if(sma)sma.parentElement.lastChild.textContent=' SMA '+cfg.sma;
+ if(ema)ema.parentElement.lastChild.textContent=' EMA '+cfg.ema;
+}
 function initIndicatorConfig(){
  const ids={rsi:'cfgRsi',macdFast:'cfgMacdFast',macdSlow:'cfgMacdSlow',macdSignal:'cfgMacdSignal',bbPeriod:'cfgBbPeriod',bbDeviation:'cfgBbDeviation',sma:'cfgSma',ema:'cfgEma'};
  const current=indicatorConfig();
  for(const [key,id] of Object.entries(ids))document.getElementById(id).value=current[key];
+ updateIndicatorCheckboxLabels();
  document.getElementById('saveIndicatorConfig').addEventListener('click',()=>{
   const next=Object.fromEntries(Object.entries(ids).map(([k,id])=>[k,Number(document.getElementById(id).value)]));
   const valid=Object.entries(next).every(([k,v])=>Number.isFinite(v)&&v>0&&v<=(k==='bbDeviation'?5:200))&&next.macdFast<next.macdSlow&&Number.isInteger(next.rsi)&&Number.isInteger(next.macdFast)&&Number.isInteger(next.macdSlow)&&Number.isInteger(next.macdSignal)&&Number.isInteger(next.bbPeriod)&&Number.isInteger(next.sma)&&Number.isInteger(next.ema);
   const status=document.getElementById('configStatus');
   if(!valid){status.textContent='Check values; MACD fast must be lower than slow.';return;}
-  localStorage.setItem('aquila.indicatorConfig',JSON.stringify(next));status.textContent='Saved. Updating chart…';loadHistory();
+  localStorage.setItem('aquila.indicatorConfig',JSON.stringify(next));updateIndicatorCheckboxLabels();status.textContent='Saved. Updating chart…';loadHistory();
  });
  document.getElementById('resetIndicatorConfig').addEventListener('click',()=>{
   localStorage.removeItem('aquila.indicatorConfig');for(const [key,id] of Object.entries(ids))document.getElementById(id).value=INDICATOR_DEFAULTS[key];
-  document.getElementById('configStatus').textContent='Defaults restored.';loadHistory();
+  updateIndicatorCheckboxLabels();document.getElementById('configStatus').textContent='Defaults restored.';loadHistory();
  });
 }
 function emaSeries(points,period,key='close'){
