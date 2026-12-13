@@ -1103,7 +1103,7 @@ document.getElementById('refreshSnapshots').addEventListener('click',loadSnapsho
 function renderAiMarkdown(source){
  const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
  const inline=value=>esc(value);
- const lines=String(source||'').replace(/\r/g,'').split('\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
+ const lines=String(source||'').replace(/\\r/g,'').split('\\n'),out=[];let paragraph=[],listType='',listItems=[],codeLines=[],inCode=false,quote=[];
  const flushParagraph=()=>{if(paragraph.length){out.push('<p>'+paragraph.map(inline).join('<br>')+'</p>');paragraph=[];}};
  const flushList=()=>{if(listItems.length){out.push('<'+listType+'>'+listItems.map(x=>'<li>'+inline(x)+'</li>').join('')+'</'+listType+'>');listItems=[];listType='';}};
  const flushQuote=()=>{if(quote.length){out.push('<blockquote>'+quote.map(inline).join('<br>')+'</blockquote>');quote=[];}};
@@ -1111,10 +1111,10 @@ function renderAiMarkdown(source){
   if(line.trimStart().slice(0,3)===String.fromCharCode(96,96,96)){flushParagraph();flushList();flushQuote();if(inCode){out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');codeLines=[];inCode=false;}else inCode=true;continue;}
   if(inCode){codeLines.push(line);continue;}
   if(!line.trim()){flushParagraph();flushList();flushQuote();continue;}
-  const heading=line.match(/^#{1,3}\s+(.+)$/);if(heading){flushParagraph();flushList();flushQuote();out.push('<h3>'+inline(heading[1])+'</h3>');continue;}
-  const bullet=line.match(/^\s*[-*•]\s+(.+)$/),number=line.match(/^\s*\d+[.)]\s+(.+)$/);
+  const heading=line.match(/^#{1,3}\\s+(.+)$/);if(heading){flushParagraph();flushList();flushQuote();out.push('<h3>'+inline(heading[1])+'</h3>');continue;}
+  const bullet=line.match(/^\\s*[-*•]\\s+(.+)$/),number=line.match(/^\\s*\\d+[.)]\\s+(.+)$/);
   if(bullet||number){flushParagraph();flushQuote();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;listItems.push((bullet||number)[1]);continue;}
-  if(/^\s*>\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\s*>\s?/,''));continue;}
+  if(/^\\s*>\\s?/.test(line)){flushParagraph();flushList();quote.push(line.replace(/^\s*>\s?/,''));continue;}
   flushList();flushQuote();paragraph.push(line);
  }
  if(inCode)out.push('<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>');
@@ -1138,7 +1138,7 @@ function showAiThinking(){
 }
 async function typeAiAnswer(target,content){
  target.innerHTML='';const cursor=document.createElement('span');cursor.className='ai-cursor';cursor.setAttribute('aria-hidden','true');
- let current='';const tokens=String(content).match(/\S+\s*/g)||[];
+ let current='';const tokens=String(content).match(/\\S+\\s*/g)||[];
  for(let i=0;i<tokens.length;i++){
   current+=tokens[i];target.innerHTML=renderAiMarkdown(current);target.appendChild(cursor);
   const thread=document.getElementById('aiThread');thread.scrollTop=thread.scrollHeight;
