@@ -305,6 +305,11 @@ select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;
 <div id="resourceStatus" class="status" style="padding:12px 0">Choose a view to load account data.</div>
 <div id="resourceSummary" class="metricgrid"></div><div class="tablewrap"><table class="datatable"><thead id="resourceHead"></thead><tbody id="resourceRows"></tbody></table></div>
 </div></section>
+<section style="margin-bottom:18px"><h2>Portfolio performance history</h2><div style="padding:18px 20px">
+<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button id="saveSnapshot" type="button">Save today's snapshot</button><button id="refreshSnapshots" type="button">Refresh history</button><span id="snapshotStatus" class="status">Save a daily snapshot to start tracking portfolio value over time.</span></div>
+<div class="chartbox"><svg id="snapshotChart" viewBox="0 0 900 320" role="img" aria-label="Saved portfolio value over time"></svg></div>
+<div class="small">Snapshots are saved in your private D1 database. One snapshot per calendar day is retained; saving again updates that day's value. Historical tracking starts from the first snapshot and is not backfilled.</div>
+</div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
@@ -470,7 +475,44 @@ async function loadResource(){
 
 document.getElementById('loadResource').addEventListener('click',loadResource);
 
+
+async function loadSnapshots(){
+ const status=document.getElementById('snapshotStatus'),svg=d3.select('#snapshotChart');
+ status.textContent='Loading saved portfolio history…';svg.selectAll('*').remove();
+ try{
+  const response=await fetch('/api/portfolio/snapshots',{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Unable to load snapshots.');
+  const points=data.snapshots||[];
+  if(!points.length){status.textContent='No snapshots saved yet. Click “Save today’s snapshot” to begin tracking from today.';return;}
+  if(points.length===1){status.textContent='1 snapshot saved · Save again on another day to build a performance chart.';}
+  else status.textContent=points.length+' daily snapshots · '+points[0].snapshot_date+' to '+points[points.length-1].snapshot_date;
+  const W=900,H=320,m={top:20,right:30,bottom:45,left:90},w=W-m.left-m.right,h=H-m.top-m.bottom;
+  const g=svg.append('g').attr('transform','translate('+m.left+','+m.top+')');
+  const x=d3.scaleTime().domain(d3.extent(points,d=>new Date(d.snapshot_date+'T00:00:00'))).range([0,w]);
+  const y=d3.scaleLinear().domain(d3.extent(points,d=>Number(d.current_value))).nice().range([h,0]);
+  g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v=>money(v))).call(s=>s.selectAll('line').attr('x2',w).attr('stroke','#e8edf4'));
+  g.append('g').attr('transform','translate(0,'+h+')').call(d3.axisBottom(x).ticks(Math.min(8,points.length)).tickFormat(d3.timeFormat('%d %b')));
+  const line=d3.line().x(d=>x(new Date(d.snapshot_date+'T00:00:00'))).y(d=>y(Number(d.current_value))).curve(d3.curveMonotoneX);
+  g.append('path').datum(points).attr('d',line).attr('fill','none').attr('stroke','#0f766e').attr('stroke-width',3);
+  g.selectAll('circle').data(points).join('circle').attr('cx',d=>x(new Date(d.snapshot_date+'T00:00:00'))).attr('cy',d=>y(Number(d.current_value))).attr('r',4).attr('fill','#0f766e').append('title').text(d=>d.snapshot_date+' · '+money(d.current_value)+' · P&L '+money(d.pnl));
+ }catch(error){status.textContent=error.message;}
+}
+async function saveSnapshot(){
+ const button=document.getElementById('saveSnapshot'),status=document.getElementById('snapshotStatus');
+ button.disabled=true;status.textContent='Capturing current Zerodha holdings…';
+ try{
+  const response=await fetch('/api/portfolio/snapshot',{method:'POST'});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Unable to save snapshot.');
+  status.textContent='Snapshot saved for '+result.snapshotDate+' · Current value '+money(result.currentValue)+'.';
+  await loadSnapshots();
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+document.getElementById('saveSnapshot').addEventListener('click',saveSnapshot);
+document.getElementById('refreshSnapshots').addEventListener('click',loadSnapshots);
+
 document.getElementById('refresh').addEventListener('click',load);load();loadResource();
+loadSnapshots();
 </script></body></html>`;
 }
 
