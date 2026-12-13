@@ -424,7 +424,20 @@ input,select{font:inherit}
 <select id="chartInterval" aria-label="Interval"><option value="day">Daily</option><option value="60minute">Hourly</option><option value="15minute">15 minutes</option><option value="5minute">5 minutes</option></select>
 <button id="loadChart" type="button">Update chart</button></div>
 <div style="padding:12px 14px;margin:0 20px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
-<div style="font-weight:700;margin-bottom:10px">Technical indicators</div>
+<div style="font-weight:700;margin-bottom:10px">Technical indicators &amp; configuration</div>
+<div class="indicator-grid" style="margin-bottom:12px">
+<label>RSI period <input id="cfgRsi" type="number" min="2" max="100" value="14" style="width:76px"></label>
+<label>MACD fast <input id="cfgMacdFast" type="number" min="2" max="100" value="12" style="width:76px"></label>
+<label>MACD slow <input id="cfgMacdSlow" type="number" min="3" max="200" value="26" style="width:76px"></label>
+<label>MACD signal <input id="cfgMacdSignal" type="number" min="2" max="100" value="9" style="width:76px"></label>
+<label>Bollinger period <input id="cfgBbPeriod" type="number" min="2" max="200" value="20" style="width:76px"></label>
+<label>Bollinger deviation <input id="cfgBbDeviation" type="number" min="0.5" max="5" step="0.1" value="2" style="width:76px"></label>
+<label>SMA period <input id="cfgSma" type="number" min="2" max="300" value="20" style="width:76px"></label>
+<label>EMA period <input id="cfgEma" type="number" min="2" max="300" value="21" style="width:76px"></label>
+</div>
+<div style="display:flex;gap:8px;align-items:center;margin:0 0 12px">
+<button id="saveIndicatorConfig" type="button">Save indicator settings</button><button id="resetIndicatorConfig" type="button">Reset defaults</button><span id="indicatorConfigStatus" class="small">Settings are saved in this browser.</span>
+</div>
 <div style="font-weight:600;font-size:13px;margin:12px 0 6px">Price overlays</div>
 <div class="indicator-grid">
 <label><input type="checkbox" id="sma20" checked> SMA 20</label><label><input type="checkbox" id="sma50"> SMA 50</label>
@@ -602,6 +615,22 @@ function renderPortfolioCharts(holdings){
  }
 }
 
+function indicatorConfig(){
+ const defaults={rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
+ const read=id=>{const el=document.getElementById(id);return el?Number(el.value):NaN;};
+ return {rsi:read('cfgRsi')||defaults.rsi,macdFast:read('cfgMacdFast')||defaults.macdFast,macdSlow:read('cfgMacdSlow')||defaults.macdSlow,macdSignal:read('cfgMacdSignal')||defaults.macdSignal,bbPeriod:read('cfgBbPeriod')||defaults.bbPeriod,bbDeviation:read('cfgBbDeviation')||defaults.bbDeviation,sma:read('cfgSma')||defaults.sma,ema:read('cfgEma')||defaults.ema};
+}
+function initIndicatorConfig(){
+ const ids={cfgRsi:'rsi',cfgMacdFast:'macdFast',cfgMacdSlow:'macdSlow',cfgMacdSignal:'macdSignal',cfgBbPeriod:'bbPeriod',cfgBbDeviation:'bbDeviation',cfgSma:'sma',cfgEma:'ema'};
+ const defaults={rsi:14,macdFast:12,macdSlow:26,macdSignal:9,bbPeriod:20,bbDeviation:2,sma:20,ema:21};
+ try{const saved=JSON.parse(localStorage.getItem('aquila.indicatorConfig')||'{}');for(const [id,key] of Object.entries(ids)){document.getElementById(id).value=saved[key]??defaults[key];}}catch{for(const [id,key] of Object.entries(ids))document.getElementById(id).value=defaults[key];}
+ document.getElementById('saveIndicatorConfig').addEventListener('click',()=>{
+  const c=indicatorConfig();if(c.macdFast>=c.macdSlow){document.getElementById('indicatorConfigStatus').textContent='MACD fast period must be smaller than slow period.';return;}
+  if(Object.values(c).some(v=>!Number.isFinite(v)||v<=0)){document.getElementById('indicatorConfigStatus').textContent='Enter valid positive values.';return;}
+  localStorage.setItem('aquila.indicatorConfig',JSON.stringify(c));document.getElementById('indicatorConfigStatus').textContent='Settings saved. Refreshing chart…';loadHistory();
+ });
+ document.getElementById('resetIndicatorConfig').addEventListener('click',()=>{localStorage.removeItem('aquila.indicatorConfig');for(const [id,key] of Object.entries(ids))document.getElementById(id).value=defaults[key];document.getElementById('indicatorConfigStatus').textContent='Defaults restored.';loadHistory();});
+}
 function emaSeries(points,period,key='close'){
  const alpha=2/(period+1);let value=null;
  return points.map((p,i)=>{const v=Number(p[key]);if(!Number.isFinite(v))return null;value=value===null?v:alpha*v+(1-alpha)*value;return {date:p.date,value};}).filter(Boolean);
@@ -614,8 +643,9 @@ function technicalSeries(points){
  const atr=rolling(tr,14,a=>d3.mean(a));
  const rsi=Array(n).fill(null);let ag=0,al=0;
  if(n>14){for(let i=1;i<=14;i++){const d=cl[i]-cl[i-1];ag+=Math.max(0,d);al+=Math.max(0,-d);}ag/=14;al/=14;rsi[14]=al===0?100:100-100/(1+ag/al);for(let i=15;i<n;i++){const d=cl[i]-cl[i-1];ag=(ag*13+Math.max(0,d))/14;al=(al*13+Math.max(0,-d))/14;rsi[i]=al===0?100:100-100/(1+ag/al);}}
- const macd=emaSeries(points,12).map((v,i)=>({date:v.date,value:v.value-emaSeries(points,26)[i].value}));
- const signal=(()=>{let e=null;return macd.map(p=>{e=e===null?p.value:(2/10)*p.value+(8/10)*e;return {date:p.date,value:e};});})();
+ const mc=indicatorConfig(),fast=emaSeries(points,mc.macdFast),slow=emaSeries(points,mc.macdSlow);
+ const macd=fast.map((v,i)=>({date:v.date,value:v.value-slow[i].value}));
+ const signal=emaSeries(macd.map(p=>({date:p.date,close:p.value})),mc.macdSignal).map(p=>({date:p.date,value:p.value}));
  const stoch=points.map((p,i)=>{if(i<13)return null;const hh=Math.max(...hi.slice(i-13,i+1)),ll=Math.min(...lo.slice(i-13,i+1));return {date:p.date,value:hh===ll?50:100*(cl[i]-ll)/(hh-ll)};});
  const cci=points.map((p,i)=>{if(i<19)return null;const tp=points.slice(i-19,i+1).map((_,j)=>(hi[i-19+j]+lo[i-19+j]+cl[i-19+j])/3),mean=d3.mean(tp),md=d3.mean(tp.map(v=>Math.abs(v-mean)));return {date:p.date,value:md?((hi[i]+lo[i]+cl[i])/3-mean)/(.015*md):0};});
  const roc=cl.map((v,i)=>i<12?null:{date:points[i].date,value:cl[i-12]?100*(v/cl[i-12]-1):0});
@@ -691,16 +721,17 @@ async function loadHistory(){
    return points.map((p,i)=>({date:p.date,value:i+1<period?null:d3.mean(points.slice(i-period+1,i+1),x=>x.close)})).filter(x=>x.value!==null);
   }
   if(document.getElementById('sma20').checked){
-   const avg=movingAverage(20);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.8);
+   const avg=movingAverage(indicatorConfig().sma);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#d97706').attr('stroke-width',1.8);
   }
   if(document.getElementById('sma50').checked){
    const avg=movingAverage(50);g.append('path').datum(avg).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke','#7c3aed').attr('stroke-width',1.8);
   }
-  if(document.getElementById('showBollinger').checked && points.length>=20){
+  if(document.getElementById('showBollinger').checked && points.length>=indicatorConfig().bbPeriod){
+   const bp=indicatorConfig().bbPeriod,bd=indicatorConfig().bbDeviation;
    const bands=points.map((p,i)=>{
-    if(i<19)return null;
-    const window=points.slice(i-19,i+1),mean=d3.mean(window,d=>d.close),sd=Math.sqrt(d3.mean(window,d=>(d.close-mean)**2));
-    return {date:p.date,upper:mean+2*sd,lower:mean-2*sd};
+    if(i<bp-1)return null;
+    const window=points.slice(i-bp+1,i+1),mean=d3.mean(window,d=>d.close),sd=Math.sqrt(d3.mean(window,d=>(d.close-mean)**2));
+    return {date:p.date,upper:mean+bd*sd,lower:mean-bd*sd};
    }).filter(Boolean);
    const bandLine=(key)=>d3.line().x(d=>x(new Date(d.date))).y(d=>y(d[key])).curve(d3.curveMonotoneX);
    g.append('path').datum(bands).attr('d',bandLine('upper')).attr('fill','none').attr('stroke','#0d9488').attr('stroke-width',1.4).attr('stroke-dasharray','5 3');
@@ -708,7 +739,7 @@ async function loadHistory(){
   }
   const tech=technicalSeries(points);
   const addOverlay=(id,series,color,dash)=>{if(document.getElementById(id).checked)g.append('path').datum(series).attr('d',d3.line().x(d=>x(new Date(d.date))).y(d=>y(d.value)).defined(d=>Number.isFinite(d.value)).curve(d3.curveMonotoneX)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.7).attr('stroke-dasharray',dash||null);};
-  addOverlay('ema9',tech.ema9,'#dc2626');addOverlay('ema21',tech.ema21,'#0891b2');addOverlay('ema50',tech.ema50,'#7c3aed');addOverlay('ema200',tech.ema200,'#be185d');
+  addOverlay('ema9',tech.ema9,'#dc2626');addOverlay('ema21',emaSeries(points,indicatorConfig().ema),'#0891b2');addOverlay('ema50',tech.ema50,'#7c3aed');addOverlay('ema200',tech.ema200,'#be185d');
   if(document.getElementById('showVwap').checked && interval!=='day') addOverlay('showVwap',tech.vwap,'#0f766e','4 2');
   if(document.getElementById('showKeltner').checked){addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#64748b','3 3');addOverlay('showKeltner',tech.keltner.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#64748b','3 3');}
   if(document.getElementById('showDonchian').checked){addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.upper})).filter(Boolean),'#9333ea','3 3');addOverlay('showDonchian',tech.donchian.map(d=>d&&({date:d.date,value:d.lower})).filter(Boolean),'#9333ea','3 3');}
@@ -724,11 +755,11 @@ async function loadHistory(){
   const rsiPanel=document.getElementById('rsiPanel'),rsiSvg=d3.select('#rsiChart');rsiSvg.selectAll('*').remove();
   if(document.getElementById('showRsi').checked && points.length>15){
    rsiPanel.style.display='block';
-   const changes=points.slice(1).map((p,i)=>p.close-points[i].close);
-   let gains=0,losses=0;for(let i=0;i<14;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
-   let avgGain=gains/14,avgLoss=losses/14;
-   const rsiValues=[{date:points[14].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
-   for(let i=14;i<changes.length;i++){avgGain=(avgGain*13+Math.max(0,changes[i]))/14;avgLoss=(avgLoss*13+Math.max(0,-changes[i]))/14;rsiValues.push({date:points[i+1].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)});}
+   const period=indicatorConfig().rsi,changes=points.slice(1).map((p,i)=>p.close-points[i].close);
+   let gains=0,losses=0;for(let i=0;i<period;i++){gains+=Math.max(0,changes[i]);losses+=Math.max(0,-changes[i]);}
+   let avgGain=gains/period,avgLoss=losses/period;
+   const rsiValues=[{date:points[period].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)}];
+   for(let i=period;i<changes.length;i++){avgGain=(avgGain*(period-1)+Math.max(0,changes[i]))/period;avgLoss=(avgLoss*(period-1)+Math.max(0,-changes[i]))/period;rsiValues.push({date:points[i+1].date,value:avgLoss===0?100:100-100/(1+avgGain/avgLoss)});}
    const rg=rsiSvg.append('g').attr('transform','translate('+margin.left+',10)'),rh=110;
    const ry=d3.scaleLinear().domain([0,100]).range([rh,0]);
    rg.append('g').call(d3.axisLeft(ry).tickValues([30,50,70])).call(s=>s.selectAll('line').attr('x2',w).attr('stroke','#e8edf4'));
@@ -753,6 +784,7 @@ async function loadHistory(){
  }catch(error){status.textContent=error.message;document.getElementById('chartMeta').textContent='';}
 }
 
+initIndicatorConfig();
 document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
