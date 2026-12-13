@@ -32,6 +32,25 @@ jobs:
       - name: Validate Worker JavaScript
         run: node --check kite-mcp/worker.js
 
+      - name: Validate embedded AQUILA dashboard JavaScript
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const vm = require("node:vm");
+          const source = fs.readFileSync("kite-mcp/worker.js", "utf8");
+          const fn = source.indexOf("function portfolioDashboardHtml()");
+          if (fn < 0) throw new Error("portfolioDashboardHtml() was not found");
+          const beginMarker = 'return new Response("';
+          const begin = source.indexOf(beginMarker, fn);
+          const end = source.indexOf('", {headers:', begin + beginMarker.length);
+          if (begin < 0 || end < 0) throw new Error("Could not extract AQUILA dashboard HTML string");
+          const html = JSON.parse('"' + source.slice(begin + beginMarker.length, end) + '"');
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          if (scripts.length !== 1) throw new Error("Expected exactly one inline dashboard script");
+          new vm.Script(scripts[0][1], { filename: "aquila-dashboard.js" });
+          console.log("Embedded AQUILA dashboard JavaScript syntax is valid.");
+          NODE
+
       - name: Verify Cloudflare credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
