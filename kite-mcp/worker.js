@@ -288,6 +288,16 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:ri
 <div id="chartStatus" class="status" style="padding:8px 0">Load holdings to choose a stock.</div>
 <div style="width:100%;overflow:hidden"><svg id="priceChart" viewBox="0 0 900 300" role="img" aria-label="Historical daily closing prices" style="width:100%;height:auto;display:block"></svg></div>
 <div id="chartMeta" class="small"></div></div></section>
+<section style="margin-bottom:18px"><h2>Account intelligence · read-only</h2><div style="padding:18px 20px">
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+<select id="resourceSelect" aria-label="Account data" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;min-width:220px">
+<option value="positions">Positions</option><option value="profile">Account profile</option><option value="margins">Funds and margins</option>
+<option value="orders">Today's orders</option><option value="trades">Today's trades</option><option value="mutualFundHoldings">Mutual fund holdings</option>
+<option value="mutualFundOrders">Mutual fund orders</option><option value="mutualFundSips">Mutual fund SIPs</option><option value="gtt">GTT triggers</option><option value="auctions">Holding auctions</option>
+</select><button id="loadResource" type="button">Load data</button></div>
+<div id="resourceStatus" class="status" style="padding:12px 0">Choose a data view and load it.</div>
+<pre id="resourceOutput" style="margin:0;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border-radius:10px;padding:14px;font:12px ui-monospace,monospace"></pre>
+<div class="small">This explorer only calls GET endpoints. It cannot place, modify or cancel orders or GTTs.</div></div></section>
 <section><h2>Equity holdings</h2><div class="status" id="status">Loading holdings…</div><div class="tablewrap"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg. price</th><th>Last price</th><th>Current value</th><th>P&amp;L</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="small" id="updated">Values are based on Zerodha's latest holdings response. No trading actions are available.</div>
 </main><script>
@@ -347,6 +357,20 @@ async function loadHistory(){
 document.getElementById('loadChart').addEventListener('click',loadHistory);
 document.getElementById('chartSymbol').addEventListener('change',loadHistory);
 document.getElementById('chartDays').addEventListener('change',loadHistory);
+
+
+async function loadResource(){
+ const key=document.getElementById('resourceSelect').value;
+ const status=document.getElementById('resourceStatus'),output=document.getElementById('resourceOutput');
+ status.textContent='Loading '+key+' from Zerodha…';output.textContent='';
+ try{
+  const response=await fetch('/api/zerodha/'+encodeURIComponent(key),{cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load data.');
+  output.textContent=JSON.stringify(data.data,null,2);
+  status.textContent='Loaded successfully · '+new Date(data.fetchedAt).toLocaleString('en-IN');
+ }catch(error){status.textContent=error.message;}
+}
+document.getElementById('loadResource').addEventListener('click',loadResource);
 
 document.getElementById('refresh').addEventListener('click',load);load();
 </script></body></html>`;
