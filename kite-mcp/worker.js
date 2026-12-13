@@ -1122,7 +1122,7 @@ function setupNavigation(){
  const sections=[...document.querySelectorAll('main > section')];
  const title=s=>s.querySelector('h2')?.textContent||'';
  const groups={
-  overview:sections,
+  overview:sections.filter(s=>s.id!=='aiAnalystSection'),
   market:sections.filter(s=>/Marketwatch/.test(title(s))),
   charts:sections.filter(s=>/Market history|Technical indicators/.test(title(s))),
   portfolio:sections.filter(s=>/Portfolio analytics|Equity holdings/.test(title(s))),
