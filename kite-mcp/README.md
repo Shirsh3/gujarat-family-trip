@@ -1,6 +1,6 @@
-# Zerodha Kite MCP — secure authentication foundation
+# KiteRunner — Zerodha-powered market scanner
 
-This is a separate Cloudflare Worker in the same Cloudflare account as the Gujarat trip app. It reuses the existing D1 database but creates only Kite-specific tables. It does not modify the Gujarat Worker or its deployment workflow.
+KiteRunner is a read-only market scanner and portfolio companion built on a Cloudflare Worker and D1. It authenticates with Zerodha Kite Connect, scans selected instruments against configurable technical rules, supports scheduled scans and notifications, and caches instrument masters and historical candles server-side. It does not place, modify or cancel orders.
 
 ## Redirect URL
 
@@ -46,22 +46,18 @@ These commands prompt for values without putting them in shell command history.
 
 Kite documents that access tokens expire at 6:00 AM India time on the next day, unless invalidated earlier. The Worker stores this expiry in UTC. A new daily login is required after expiry.
 
-## Current scope and limitations
+## Current features and limitations
 
 Implemented:
-- Login initiation and redirect to Kite.
-- Five-minute, single-use state validation on callback.
-- Server-side request-token exchange using Kite's documented SHA-256 checksum.
-- AES-256-GCM encryption of the access token before D1 storage.
-- Session metadata and expiry storage.
+- Zerodha OAuth login, encrypted token storage and session expiry handling.
+- Read-only holdings, quote and historical candle access.
+- Manual and scheduled technical scans, run history and ntfy notifications.
+- Reusable scanner configurations and saved schedules.
+- D1-backed instrument-master and historical-candle cache with TTL expiry.
+- Cache Monitor tab with hit/miss rate, entries, bytes, writes and cache categories.
+- KiteRunner logo, dashboard banner and SVG favicon.
 
-Not yet implemented:
-- Authenticated session-status or token-decryption endpoint.
-- MCP transport and read-only portfolio/market-data tools.
-- Admin authentication/rate limiting for login initiation.
-- Automated key rotation workflow.
-
-This is an authentication foundation, not yet the complete AI analyst. No order placement, modification or cancellation APIs are included.
+Cache hit rate measures cache lookups, not exact Zerodha API calls avoided. No order placement, modification or cancellation APIs are included.
 
 ## Deployment
 
