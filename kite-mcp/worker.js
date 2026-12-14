@@ -387,44 +387,18 @@ async function getPortfolioHoldings(env) {
 
 
 
+async function ensureAquilaDataCache(env){await env.KITE_DB.prepare("CREATE TABLE IF NOT EXISTS aquila_data_cache(cache_key TEXT PRIMARY KEY,cache_value TEXT NOT NULL,expires_at INTEGER NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();}
+async function getAquilaCachedValue(env,key){try{await ensureAquilaDataCache(env);const row=await env.KITE_DB.prepare("SELECT cache_value,expires_at FROM aquila_data_cache WHERE cache_key=?").bind(key).first();if(!row)return null;if(Number(row.expires_at)<=Date.now()){await env.KITE_DB.prepare("DELETE FROM aquila_data_cache WHERE cache_key=?").bind(key).run();return null;}return JSON.parse(row.cache_value);}catch(error){console.warn("AQUILA cache read bypassed:",error?.message||error);return null;}}
+async function putAquilaCachedValue(env,key,value,ttlMs){try{const encoded=JSON.stringify(value);if(encoded.length>1500000)return false;await ensureAquilaDataCache(env);await env.KITE_DB.prepare("INSERT INTO aquila_data_cache(cache_key,cache_value,expires_at,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(cache_key) DO UPDATE SET cache_value=excluded.cache_value,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(key,encoded,Date.now()+ttlMs).run();return true;}catch(error){console.warn("AQUILA cache write bypassed:",error?.message||error);return false;}}
+async function loadCachedInstrumentData(env,key,exchange,parser,ttlMs=86400000){const cached=await getAquilaCachedValue(env,key);if(cached!==null)return {data:cached,cacheHit:true};const credentials=await aquilaCredentials(env),accessToken=await getStoredAccessToken(env),response=await fetch("https://api.kite.trade/instruments/"+exchange,{headers:{"X-Kite-Version":"3","Authorization":"token "+credentials.apiKey+":"+accessToken},signal:AbortSignal.timeout(25000)});if(!response.ok)throw new Error("Unable to load "+exchange+" instruments from Zerodha.");const data=parser(await response.text());await putAquilaCachedValue(env,key,data,ttlMs);return {data,cacheHit:false};}
 const NIFTY50_SYMBOLS = new Set(["ADANIENT","ADANIPORTS","APOLLOHOSP","ASIANPAINT","AXISBANK","BAJAJ-AUTO","BAJAJFINSV","BAJFINANCE","BEL","BHARTIARTL","BSE","CIPLA","COALINDIA","DRREDDY","EICHERMOT","ETERNAL","GRASIM","HCLTECH","HDFCBANK","HDFCLIFE","HINDALCO","HINDUNILVR","ICICIBANK","INDIGO","INFY","ITC","JIOFIN","JSWSTEEL","KOTAKBANK","LT","M&M","MARUTI","MAXHEALTH","NESTLEIND","NTPC","ONGC","POWERGRID","RELIANCE","SBILIFE","SBIN","SHRIRAMFIN","SUNPHARMA","TATACONSUM","TATASTEEL","TCS","TECHM","TITAN","TMPV","TRENT","ULTRACEMCO"]);
-async function getNifty50Instruments(env) {
-  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);
-  const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });
-  if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty 50 scan.");
-  const lines = (await response.text()).split(/\r?\n/), found = new Map();
-  for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY50_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
-  return [...NIFTY50_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
-}
 const NIFTY_BANK_SYMBOLS = new Set(["AUBANK","AXISBANK","BANKBARODA","CANBK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","PNB","SBIN","UNIONBANK","YESBANK"]);
-async function getNiftyBankInstruments(env) {
-  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);
-  const response = await fetch("https://api.kite.trade/instruments/NSE", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });
-  if (!response.ok) throw new Error("Unable to load NSE instruments for the Nifty Bank scan.");
-  const lines = (await response.text()).split(/\r?\n/), found = new Map();
-  for (let i = 1; i < lines.length; i++) { const fields = lines[i].split(","), symbol = (fields[2] || "").replace(/^\"|\"$/g, ""); if (NIFTY_BANK_SYMBOLS.has(symbol) && fields[0]) found.set(symbol, { instrumentToken: fields[0], tradingsymbol: symbol, exchange: "NSE" }); }
-  return [...NIFTY_BANK_SYMBOLS].map(symbol => found.get(symbol)).filter(Boolean);
-}
-async function getIndexFutureInstrument(env, index) {
-  const underlying = index === "banknifty" ? "BANKNIFTY" : index === "nifty" ? "NIFTY" : "";
-  if (!underlying) throw new Error("Unsupported index future.");
-  const credentials = await aquilaCredentials(env), accessToken = await getStoredAccessToken(env);
-  const response = await fetch("https://api.kite.trade/instruments/NFO", { headers: { "X-Kite-Version": "3", "Authorization": "token " + credentials.apiKey + ":" + accessToken }, signal: AbortSignal.timeout(25000) });
-  if (!response.ok) throw new Error("Unable to load NFO futures instruments from Zerodha.");
-  const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })); today.setHours(0,0,0,0);
-  const contracts = [], lines = (await response.text()).split(/\r?\n/);
-  for (let i = 1; i < lines.length; i++) {
-    const fields = lines[i].split(","), token = fields[0], symbol = (fields[2] || "").replace(/^"|"$/g, ""), name = (fields[3] || "").replace(/^"|"$/g, "");
-    const expiryText = (fields[5] || "").replace(/^"|"$/g, ""), type = (fields[9] || "").replace(/^"|"$/g, "");
-    if (!token || name !== underlying || type !== "FUT" || !expiryText) continue;
-    const expiry = new Date(expiryText + "T00:00:00+05:30");
-    if (!Number.isNaN(expiry.getTime()) && expiry >= today) contracts.push({ instrumentToken: token, tradingsymbol: symbol, exchange: "NFO", expiry: expiryText, underlying });
-  }
-  contracts.sort((a,b) => a.expiry.localeCompare(b.expiry));
-  if (!contracts.length) throw new Error("No unexpired " + underlying + " futures contract found in Zerodha NFO instruments.");
-  return contracts[0];
-}
-
+const INDEX_EQUITY_SYMBOLS = new Set([...NIFTY50_SYMBOLS,...NIFTY_BANK_SYMBOLS]);
+async function getCachedIndexEquities(env){return loadCachedInstrumentData(env,"instrument-master:NSE:index-equities:v1","NSE",csv=>{const found=new Map(),lines=csv.split(/\r?\n/);for(let i=1;i<lines.length;i++){const f=lines[i].split(","),symbol=(f[2]||"").replace(/^"|"$/g,"");if(INDEX_EQUITY_SYMBOLS.has(symbol)&&f[0])found.set(symbol,{instrumentToken:f[0],tradingsymbol:symbol,exchange:"NSE"});}return [...found.values()];},86400000);}
+async function getNifty50Instruments(env){const {data}=await getCachedIndexEquities(env),bySymbol=new Map(data.map(x=>[x.tradingsymbol,x]));return [...NIFTY50_SYMBOLS].map(x=>bySymbol.get(x)).filter(Boolean);}
+async function getNiftyBankInstruments(env){const {data}=await getCachedIndexEquities(env),bySymbol=new Map(data.map(x=>[x.tradingsymbol,x]));return [...NIFTY_BANK_SYMBOLS].map(x=>bySymbol.get(x)).filter(Boolean);}
+async function getIndexFutureInstrument(env,index){const underlying=index==="banknifty"?"BANKNIFTY":index==="nifty"?"NIFTY":"";if(!underlying)throw new Error("Unsupported index future.");const {data}=await loadCachedInstrumentData(env,"instrument-master:NFO:index-futures:v1","NFO",csv=>{const rows=[],lines=csv.split(/\r?\n/);for(let i=1;i<lines.length;i++){const f=lines[i].split(","),token=f[0],symbol=(f[2]||"").replace(/^"|"$/g,""),name=(f[3]||"").replace(/^"|"$/g,""),expiry=(f[5]||"").replace(/^"|"$/g,""),type=(f[9]||"").replace(/^"|"$/g,"");if(token&&(name==="NIFTY"||name==="BANKNIFTY")&&type==="FUT"&&expiry)rows.push({instrumentToken:token,tradingsymbol:symbol,exchange:"NFO",expiry,underlying:name});}return rows;},21600000);const today=indiaClock().date,contracts=data.filter(x=>x.underlying===underlying&&x.expiry>=today).sort((a,b)=>a.expiry.localeCompare(b.expiry));if(!contracts.length)throw new Error("No unexpired "+underlying+" futures contract found in Zerodha NFO instruments.");return contracts[0];}
+async function commodityFutureInstruments(env){const {data}=await loadCachedInstrumentData(env,"instrument-master:MCX:commodity-futures:v1","MCX",csv=>{const today=indiaClock().date,rows=csv.split(/\r?\n/),map=new Map();for(let i=1;i<rows.length;i++){const f=rows[i].split(","),expiry=(f[5]||"").replace(/^"|"$/g,""),type=(f[9]||"").replace(/^"|"$/g,""),under=(f[3]||"").replace(/^"|"$/g,"");if(!f[0]||type!=="FUT"||expiry<today)continue;const old=map.get(under);if(!old||expiry<old.expiry)map.set(under,{instrumentToken:f[0],tradingsymbol:(f[2]||"").replace(/^"|"$/g,""),exchange:"MCX",expiry,underlying:under});}return [...map.values()];},21600000);return data;}
 async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days, interval = "day", fromValue = "", toValue = "") {
   if (!/^\d{1,12}$/.test(String(instrumentToken)) || !/^[A-Z0-9&._-]{1,30}$/.test(symbol) || !/^[A-Z]{2,5}$/.test(exchange)) {
     throw new Error("This holding does not have a valid historical-data instrument token. Try an NSE/BSE equity holding.");
@@ -449,14 +423,19 @@ async function getHistoricalPrices(env, instrumentToken, symbol, exchange, days,
     to = new Date(); from = new Date(to.getTime() - safeDays * 86400000);
   }
   const formatKiteDate = (date) => date.toISOString().slice(0,19).replace("T"," ");
+  const intervalMs = ({minute:60000,"3minute":180000,"5minute":300000,"10minute":600000,"15minute":900000,"30minute":1800000,"60minute":3600000,day:86400000})[interval];
+  from = new Date(Math.floor(from.getTime()/86400000)*86400000);
+  to = new Date(Math.floor(to.getTime()/intervalMs)*intervalMs);
   const params = { from: formatKiteDate(from), to: formatKiteDate(to), interval };
+  const cacheKey = "history:v1:"+instrumentToken+":"+interval+":"+params.from+":"+params.to;
+  const cached = await getAquilaCachedValue(env,cacheKey);
+  if(cached && Array.isArray(cached.candles)) return {...cached,symbol,exchange,interval,cacheHit:true};
   const payload = await kiteGet(env, "/instruments/historical/" + instrumentToken + "/" + interval, params);
   if (!Array.isArray(payload?.candles)) throw new Error("Zerodha returned no historical candle data for this holding.");
-  return {
-    symbol, exchange, interval, from: params.from, to: params.to,
-    candles: payload.candles.map((c) => ({ date: c[0], open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]), volume: Number(c[5] || 0) })),
-    fetchedAt: new Date().toISOString()
-  };
+  const result = {symbol,exchange,interval,from:params.from,to:params.to,candles:payload.candles.map(c=>({date:c[0],open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:Number(c[5]||0)})),fetchedAt:new Date().toISOString(),cacheHit:false};
+  const cacheTtl = ({minute:20000,"3minute":30000,"5minute":45000,"10minute":60000,"15minute":90000,"30minute":120000,"60minute":180000,day:43200000})[interval];
+  await putAquilaCachedValue(env,cacheKey,result,cacheTtl);
+  return result;
 }
 
 async function sendAquilaNtfy(env, body) {
