@@ -270,11 +270,11 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
   <div class="trip-dashboard-layout">
     <div class="trip-place-panel">
       <div class="trip-panel-heading"><b id="trip-day-title">29 December · Dwarka</b><span class="small" id="trip-day-subtitle">Day 2 · Tuesday</span></div>
-      <div id="trip-place-list" class="trip-place-list"></div>
       <div class="weather-stack">
+        <div class="trip-weather forecast-weather" id="trip-weather"><div class="tag">Hourly temperature · selected day</div><b>Loading temperature by time…</b><p class="small">See the expected temperature hour by hour for the selected destination.</p></div>
         <div class="trip-weather current-weather" id="current-weather"><div class="tag">Current weather · selected destination</div><b>Loading current conditions…</b><p class="small">Live conditions update when you select a day.</p></div>
-        <div class="trip-weather forecast-weather" id="trip-weather"><div class="tag">Trip-date weather</div><b>Checking forecast / typical conditions…</b><p class="small">Forecast and historical reference are shown separately from current weather.</p></div>
       </div>
+      <div id="trip-place-list" class="trip-place-list"></div>
     </div>
     <div class="trip-map-panel">
       <div id="trip-map" role="application" aria-label="Interactive Gujarat trip map"></div>
@@ -373,6 +373,7 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
   betdwarka:{name:'Bet Dwarka Ferry Point',coords:[22.462,69.087],type:'Ferry / island visit',icon:'⛴️',detail:'Optional visit; ferry crossing not included in road routing'},
   shivrajpur:{name:'Shivrajpur Beach',coords:[22.335,68.948],type:'Beach',icon:'🏖️',detail:'Evening beach visit'},
   somnathHotel:{name:'Hotel Decent Somnath, Somnath',coords:[20.889,70.401],type:'Hotel · 31 Dec–1 Jan',icon:'🏨',detail:'1 night · 2 rooms'},
+  baanGanga:{name:'Baan Ganga (Ban Ganga)',coords:[20.8855,70.3998],type:'Coastal shrine · visit only when tide permits',icon:'🛕',detail:'Two sea-side Shivlings; rocky access can be slippery and is tide-dependent. Confirm safe access locally.'},
   somnathTemple:{name:'Somnath Jyotirlinga Temple',coords:[20.888,70.401],type:'Temple',icon:'🛕',detail:'Evening darshan'},
   diuHotel:{name:'Hotel Apana, Diu',coords:[20.714,70.987],type:'Hotel · 1–2 Jan',icon:'🏨',detail:'1 night · 2 rooms'},
   diuFort:{name:'Diu Fort',coords:[20.715,70.984],type:'Heritage',icon:'🏰',detail:'Explore the fort'},
@@ -387,7 +388,7 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
   {date:'2026-12-28',label:'28 Dec',title:'Delhi → train',weekday:'Monday',city:'Delhi',places:[],route:[],weather:null},
   {date:'2026-12-29',label:'29 Dec',title:'Arrive in Dwarka',weekday:'Tuesday',city:'Dwarka',places:['jam','dwarkaHotel','dwarkadhish','rukmini'],route:['jam','dwarkaHotel','dwarkadhish','rukmini'],weather:'dwarkaHotel',times:{jam:'5:25 AM · scheduled',dwarkaHotel:'Morning · rest / check-in',dwarkadhish:'4:00–5:15 PM',rukmini:'5:30–6:15 PM'},tideNote:'Bhadkeshwar moved to 30 Dec morning: predicted low tide on 29 Dec is around 9:15 AM (during the Jamnagar–Dwarka transfer); the next low tide is around 8:56 PM, after the listed 7 PM temple closing.'},
   {date:'2026-12-30',label:'30 Dec',title:'Dwarka & coast',weekday:'Wednesday',city:'Dwarka',places:['dwarkaHotel','bhadkeshwar','nageshwar','betdwarka','shivrajpur'],route:['dwarkaHotel','bhadkeshwar','nageshwar','shivrajpur'],weather:'dwarkaHotel',times:{dwarkaHotel:'8:15 AM · depart after breakfast',bhadkeshwar:'8:45–10:30 AM · low tide ~10:12 AM',nageshwar:'11:15 AM–12:30 PM',betdwarka:'Optional · afternoon ferry',shivrajpur:'Late afternoon / sunset'},ferryNote:'Bhadkeshwar tide times are predictions, not a guarantee of safe access. Confirm with temple staff / locals on arrival; leave before the incoming tide and do not approach if the path is wet or submerged. Bet Dwarka requires a ferry transfer; ferry time is not included in road estimates.'},
-  {date:'2026-12-31',label:'31 Dec',title:'Dwarka → Somnath',weekday:'Thursday',city:'Somnath',places:['dwarkaHotel','somnathHotel','somnathTemple'],route:['dwarkaHotel','somnathHotel','somnathTemple'],weather:'somnathHotel',times:{dwarkaHotel:'7:00 AM · planned start',somnathHotel:'Afternoon · check-in / rest',somnathTemple:'Evening darshan'}},
+  {date:'2026-12-31',label:'31 Dec',title:'Dwarka → Somnath',weekday:'Thursday',city:'Somnath',places:['dwarkaHotel','somnathHotel','baanGanga','somnathTemple'],route:['dwarkaHotel','somnathHotel','baanGanga','somnathTemple'],weather:'somnathHotel',times:{dwarkaHotel:'7:00 AM · planned start',somnathHotel:'Afternoon · check-in / rest',baanGanga:'Late afternoon · target 4:00–4:30 PM; only if low tide and safe',somnathTemple:'Evening darshan'},ferryNote:'Baan Ganga is a sea-side shrine with Shivlings on a rocky shore. Access depends on the tide; do not walk onto wet/submerged rocks. Check the tide table and ask locally on the day. If the tide is unsuitable, skip it and continue to Somnath Temple.'},
   {date:'2027-01-01',label:'1 Jan',title:'Somnath → Diu',weekday:'Friday',city:'Diu',places:['somnathHotel','somnathTemple','diuHotel','diuFort','stpaul','naida','khukri','nagoa'],route:['somnathHotel','diuHotel','diuFort','stpaul','naida','khukri','nagoa'],weather:'diuHotel',times:{somnathHotel:'Morning checkout',somnathTemple:'Optional / morning',diuHotel:'Afternoon · check-in',diuFort:'Afternoon',stpaul:'Afternoon',naida:'Optional · afternoon',khukri:'Optional · afternoon',nagoa:'Evening'}},
   {date:'2027-01-02',label:'2 Jan',title:'Diu → Porbandar',weekday:'Saturday',city:'Porbandar',places:['diuHotel','gangeshwar','porbandar'],route:['diuHotel','gangeshwar','porbandar'],weather:'porbandar',times:{diuHotel:'Early checkout',gangeshwar:'Early morning',porbandar:'Target arrival 3:30–4:00 PM'}},
   {date:'2027-01-03',label:'3 Jan',title:'Jaipur → home',weekday:'Sunday',city:'Jaipur',places:[],route:[],weather:null}
