@@ -577,6 +577,15 @@ export default {
       return json({ ok: true, service: "kite-mcp-auth", storage: "d1", login: "enabled" });
     }
 
+    // Public brand assets must be served before dashboard/API authentication routing.
+    if (request.method === "GET" && (url.pathname === "/favicon.svg" || url.pathname === "/brand/banner.svg")) {
+      const favicon = url.pathname === "/favicon.svg";
+      const svg = favicon
+        ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#101827"/><path d="M18 78 105 16 87 92 48 110 66 77Z" fill="#00c9bd"/><path d="m66 77 21 15 18-76-39 61Z" fill="#0b3158"/><path d="m48 110 39-18-21-15Z" fill="#fff"/><path d="m72 65 4-18 10-5-4 19Zm15-4 4-24 10-5-4 27Zm14-3 5-31 10-4-5 33Z" fill="#a3f000"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 180"><rect width="960" height="180" rx="20" fill="#101827"/><g transform="translate(28 24) scale(1.12)"><path d="M18 78 105 16 87 92 48 110 66 77Z" fill="#00c9bd"/><path d="m66 77 21 15 18-76-39 61Z" fill="#0b3158"/><path d="m48 110 39-18-21-15Z" fill="#fff"/><path d="m72 65 4-18 10-5-4 19Zm15-4 4-24 10-5-4 27Zm14-3 5-31 10-4-5 33Z" fill="#a3f000"/></g><text x="190" y="84" font-family="Arial,sans-serif" font-size="56" font-weight="800" fill="#f5f9ff">KiteRunner</text><text x="194" y="123" font-family="Arial,sans-serif" font-size="19" letter-spacing="2" fill="#97aec4">MARKET SCANNER · ZERODHA-POWERED</text></svg>';
+      return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
+    }
+
     if ((url.pathname === "/dashboard" || url.pathname.startsWith("/api/")) && (request.method === "GET" || (url.pathname.startsWith("/api/") && request.method === "POST" && ["/api/portfolio/snapshot","/api/watchlist/items","/api/ai/ask","/api/ai/summarize","/api/ai/chat/reset","/api/scan/summary","/api/notifications/ntfy","/api/notifications/test","/api/schedules","/api/configurations","/api/runs","/api/cache/stats","/api/auth/logout"].includes(url.pathname)) || (url.pathname.startsWith("/api/schedules/") && request.method==="POST" && url.pathname.endsWith("/run-now")) || (url.pathname.startsWith("/api/watchlist/items/") && request.method === "DELETE") || (url.pathname === "/api/runs" && request.method === "DELETE") || (url.pathname === "/api/schedules" && request.method === "DELETE") || (url.pathname.startsWith("/api/schedules/") && request.method === "DELETE"))) {
       const authFailure = dashboardAuth(request, env);
       if (authFailure) return authFailure;
