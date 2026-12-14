@@ -48,3 +48,14 @@ CREATE TABLE IF NOT EXISTS aquila_watchlist_items (
 CREATE TABLE IF NOT EXISTS aquila_scan_setups(id TEXT PRIMARY KEY,name TEXT NOT NULL,config_json TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS aquila_system_state(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS aquila_scan_runs(id INTEGER PRIMARY KEY AUTOINCREMENT,setup_id TEXT NOT NULL,run_key TEXT NOT NULL,status TEXT NOT NULL,summary TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(setup_id,run_key));
+
+
+-- AQUILA server-side cache for Zerodha instrument metadata and historical candles.
+CREATE TABLE IF NOT EXISTS aquila_data_cache (
+  cache_key TEXT PRIMARY KEY,
+  cache_value TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aquila_data_cache_expires_at
+  ON aquila_data_cache (expires_at);
