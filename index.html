@@ -94,6 +94,7 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
 .trip-weather b{display:block;margin:5px 0;font-size:14px}
 .trip-weather p{margin:4px 0}
 .weather-metrics{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:9px}
+.hourly-weather{margin-top:13px}.hourly-weather h4{font-size:12px;margin:0 0 8px;color:var(--green)}.hourly-weather-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:7px}.hourly-weather-item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 7px;text-align:center;min-width:0}.hourly-weather-item strong{display:block;font-size:16px;color:var(--green)}.hourly-weather-item span{display:block;font-size:10px;color:var(--muted);margin-top:3px}.hourly-weather-item small{display:block;font-size:10px;margin-top:4px}.hourly-weather-note{font-size:10px;color:var(--muted);margin-top:8px}
 .trip-map-panel{min-width:0}
 #trip-map{height:560px;width:100%;border-radius:0;z-index:1}
 .map-legend{display:flex;flex-wrap:wrap;gap:14px;padding:11px 16px;background:#f8f7f1;font-size:11px;color:var(--muted)}
@@ -474,27 +475,48 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
   }catch(e){el.innerHTML='<div class="tag">Current weather · '+p.name+'</div><b>Could not load current conditions</b><p class="small">Check your internet connection or reload the trip page. Weather service: '+String(e.message||e)+'</p>'}
  }
  async function loadWeather(d){
-  weatherEl.innerHTML='<div class="tag">Trip-date weather · '+d.city+' · '+d.date+'</div><b>Checking forecast availability…</b>';
+  weatherEl.innerHTML='<div class="tag">Trip-date weather · '+d.city+' · '+d.date+'</div><b>Loading temperature by hour…</b>';
   const p=places[d.weather]|| (d.date==='2027-01-03'?{name:'Jaipur',coords:[26.9124,75.7873]}:places.jam);
   const date=d.date;
+  const renderHourly=(times,temps,feels,labels,sourceNote)=>{
+   const rows=[];
+   for(let i=0;i<times.length;i++){
+    if(!String(times[i]).startsWith(date+'T'))continue;
+    const hour=Number(String(times[i]).slice(11,13));
+    if(hour<6||hour>22||temps[i]===null||temps[i]===undefined||!Number.isFinite(Number(temps[i])))continue;
+    rows.push({hour,temp:Number(temps[i]),feels:feels?.[i]});
+   }
+   if(!rows.length)return '<p class="weather-status">Hourly temperatures are not available for this date.</p>';
+   return '<div class="hourly-weather"><h4>🌡️ Temperature throughout the day</h4><div class="hourly-weather-grid">'+rows.map(x=>{
+    const label=x.hour===0?'12 AM':x.hour<12?x.hour+' AM':x.hour===12?'12 PM':(x.hour-12)+' PM';
+    return '<div class="hourly-weather-item"><span>'+label+'</span><strong>'+x.temp.toFixed(1)+'°C</strong>'+(Number.isFinite(Number(x.feels))?'<small>Feels '+Number(x.feels).toFixed(1)+'°</small>':'')+'</div>';
+   }).join('')+'</div><p class="hourly-weather-note">'+sourceNote+' Temperatures are modelled air temperatures at 2 m, not a guarantee of actual conditions.</p></div>';
+  };
   try{
    const today=new Date();today.setHours(0,0,0,0);
    const target=new Date(date+'T00:00:00');const daysAhead=Math.ceil((target-today)/86400000);
    if(daysAhead<0||daysAhead>16)throw new Error('Trip date is outside the 16-day forecast window');
-   const url='https://api.open-meteo.com/v1/forecast?latitude='+p.coords[0]+'&longitude='+p.coords[1]+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FKolkata&forecast_days=16';
+   const url='https://api.open-meteo.com/v1/forecast?latitude='+p.coords[0]+'&longitude='+p.coords[1]+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&hourly=temperature_2m,apparent_temperature&timezone=Asia%2FKolkata&forecast_days=16';
    const res=await fetch(url);if(!res.ok)throw new Error('Forecast not available');const data=await res.json(),i=data.daily?.time?.indexOf(date);
    if(i===undefined||i<0)throw new Error('Trip date is outside forecast window');
-   weatherEl.innerHTML='<div class="tag">Trip-date forecast · '+p.name+'</div><b>'+weatherDescription(data.daily.weather_code[i])+' · '+data.daily.temperature_2m_min[i]+'°C to '+data.daily.temperature_2m_max[i]+'°C</b><div class="weather-metrics"><span>🌧️ Rain chance '+(data.daily.precipitation_probability_max?.[i]??'—')+'%</span><span>💨 Max wind '+(data.daily.wind_speed_10m_max?.[i]??'—')+' km/h</span></div><p class="weather-status">Forecast for '+date+' · Open-Meteo. Forecasts are available up to 16 days ahead.</p>';
+   weatherEl.innerHTML='<div class="tag">Trip-date forecast · '+p.name+'</div><b>'+weatherDescription(data.daily.weather_code[i])+' · '+data.daily.temperature_2m_min[i]+'°C to '+data.daily.temperature_2m_max[i]+'°C</b><div class="weather-metrics"><span>🌧️ Rain chance '+(data.daily.precipitation_probability_max?.[i]??'—')+'%</span><span>💨 Max wind '+(data.daily.wind_speed_10m_max?.[i]??'—')+' km/h</span></div>'+renderHourly(data.hourly?.time||[],data.hourly?.temperature_2m||[],data.hourly?.apparent_temperature||[],'','Hourly forecast · Open-Meteo')+'<p class="weather-status">Forecast for '+date+' · Open-Meteo. Forecasts are available up to 16 days ahead.</p>';
   }catch(e){
    try{
-    const histUrl='https://archive-api.open-meteo.com/v1/archive?latitude='+p.coords[0]+'&longitude='+p.coords[1]+'&start_date=2016-01-01&end_date=2025-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=Asia%2FKolkata&models=era5_land';
+    const histUrl='https://archive-api.open-meteo.com/v1/archive?latitude='+p.coords[0]+'&longitude='+p.coords[1]+'&start_date=2016-01-01&end_date=2025-12-31&hourly=temperature_2m,apparent_temperature&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=Asia%2FKolkata&models=era5_land';
     const histRes=await fetch(histUrl);if(!histRes.ok)throw new Error('Historical weather unavailable');
-    const hist=await histRes.json(),target=date.slice(5),indices=(hist.daily?.time||[]).map((v,i)=>v.slice(5)===target?i:-1).filter(i=>i>=0);
+    const hist=await histRes.json(),targetDay=date.slice(5),indices=(hist.daily?.time||[]).map((v,i)=>v.slice(5)===targetDay?i:-1).filter(i=>i>=0);
     if(!indices.length)throw new Error('No historical reference values');
     const avg=k=>indices.reduce((sum,i)=>sum+(Number(hist.daily[k]?.[i])||0),0)/indices.length;
     const rainy=indices.filter(i=>(Number(hist.daily.precipitation_sum?.[i])||0)>=1).length;
-    weatherEl.innerHTML='<div class="tag">Typical trip-date weather · '+p.name+'</div><b>Typical range '+avg('temperature_2m_min').toFixed(1)+'°C to '+avg('temperature_2m_max').toFixed(1)+'°C</b><div class="weather-metrics"><span>🌧️ Rain on '+Math.round(rainy/indices.length*100)+'% of matching dates</span><span>💧 Avg rain '+avg('precipitation_sum').toFixed(1)+' mm</span><span>💨 Avg max wind '+avg('wind_speed_10m_max').toFixed(1)+' km/h</span></div><p class="weather-status">Historical same-date average, 2016–2025 · not a forecast for '+date+'.</p>';
-   }catch(histError){weatherEl.innerHTML='<div class="tag">Trip-date weather · '+p.name+'</div><b>Forecast not available yet</b><p class="small">The daily forecast opens within 16 days of '+date+'. Historical weather could not be fetched right now. Current weather is shown separately above.</p>'}
+    const hourlyTimes=hist.hourly?.time||[],hourlyTemps=hist.hourly?.temperature_2m||[],hourlyFeels=hist.hourly?.apparent_temperature||[];
+    const typicalByHour=Array.from({length:24},(_,h)=>{
+     const vals=[],feels=[];
+     hourlyTimes.forEach((t,j)=>{if(t.slice(5,10)===targetDay&&Number(t.slice(11,13))===h&&Number.isFinite(Number(hourlyTemps[j])))vals.push(Number(hourlyTemps[j]));if(t.slice(5,10)===targetDay&&Number(t.slice(11,13))===h&&Number.isFinite(Number(hourlyFeels[j])))feels.push(Number(hourlyFeels[j]));});
+     return {time:date+'T'+String(h).padStart(2,'0')+':00',temp:vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null,feels:feels.length?feels.reduce((a,b)=>a+b,0)/feels.length:null};
+    });
+    const valid=typicalByHour.filter(x=>x.temp!==null);
+    weatherEl.innerHTML='<div class="tag">Typical trip-date weather · '+p.name+'</div><b>Typical range '+avg('temperature_2m_min').toFixed(1)+'°C to '+avg('temperature_2m_max').toFixed(1)+'°C</b><div class="weather-metrics"><span>🌧️ Rain on '+Math.round(rainy/indices.length*100)+'% of matching dates</span><span>💧 Avg rain '+avg('precipitation_sum').toFixed(1)+' mm</span><span>💨 Avg max wind '+avg('wind_speed_10m_max').toFixed(1)+' km/h</span></div>'+renderHourly(valid.map(x=>x.time),valid.map(x=>x.temp),valid.map(x=>x.feels),'','Historical hourly average for the same calendar date, 2016–2025 (not a forecast)')+'<p class="weather-status">Historical same-date average, 2016–2025 · not a forecast for '+date+'.</p>';
+   }catch(histError){weatherEl.innerHTML='<div class="tag">Trip-date weather · '+p.name+'</div><b>Forecast not available yet</b><p class="small">Hourly forecast opens within 16 days of '+date+'. Historical hourly averages could not be fetched right now. Current weather is shown separately above.</p>'}
   }
  }
  function weatherDescription(c){if(c===0)return'Sunny / clear';if([1,2].includes(c))return'Partly cloudy';if(c===3)return'Overcast';if([45,48].includes(c))return'Fog';if([51,53,55,56,57].includes(c))return'Drizzle';if([61,63,65,66,67,80,81,82].includes(c))return'Rain showers';if([71,73,75,77,85,86].includes(c))return'Snow / snow showers';if([95,96,99].includes(c))return'Thunderstorm';return'Weather update'}
