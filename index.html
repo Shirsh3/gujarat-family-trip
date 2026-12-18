@@ -86,12 +86,17 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
 .trip-place .place-time{margin-left:auto;white-space:nowrap;color:var(--green);font-size:11px;font-weight:700}
 .trip-place .place-temp{display:inline-flex;margin-top:6px;padding:3px 7px;border-radius:99px;background:#eaf2f8;color:#24516a;font-size:10px;font-weight:700;white-space:nowrap}
 .trip-place .place-temp.pending{background:#f4f1e8;color:var(--muted);font-weight:500}
-.place-gallery-backdrop{display:none;position:fixed;inset:0;z-index:2000;background:#071b18c9;padding:22px;align-items:center;justify-content:center}
-.place-gallery-backdrop.open{display:flex}.place-gallery-dialog{width:min(900px,100%);max-height:88vh;overflow:auto;background:var(--paper);border-radius:18px;padding:20px;box-shadow:0 24px 80px #0006}
-.place-gallery-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}.place-gallery-head h3{margin:0;font:24px 'Playfair Display',serif}
-.place-gallery-close{border:0;background:var(--mint);color:var(--green);border-radius:9px;padding:8px 12px;font:700 18px 'DM Sans';cursor:pointer}
-.place-gallery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.place-gallery-grid a{display:block;overflow:hidden;border-radius:12px;background:#eee;min-height:140px}.place-gallery-grid img{display:block;width:100%;height:220px;object-fit:cover}
-.place-gallery-status{color:var(--muted);font-size:13px}@media(max-width:560px){.place-gallery-backdrop{padding:8px}.place-gallery-dialog{padding:15px}.place-gallery-grid{grid-template-columns:1fr}.place-gallery-grid img{height:210px}}
+.trip-map-visuals{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px;padding:0 14px 14px;align-items:stretch}
+.trip-map-column{min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.destination-photo{min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fffefa;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.destination-photo img{display:block;width:100%;height:100%;min-height:260px;max-height:560px;object-fit:cover;background:#e9e5da}
+.destination-photo-caption{padding:14px 15px;display:flex;flex-direction:column;gap:5px}
+.destination-photo-caption b{font:18px 'Playfair Display',serif;color:var(--ink)}
+.destination-photo-caption small{font-size:11px;color:var(--muted);line-height:1.45}
+.trip-map-column #trip-map{height:560px}
+@media(max-width:980px){.trip-map-visuals{grid-template-columns:minmax(0,1fr) 230px}.destination-photo img{min-height:220px}}
+@media(max-width:820px){.trip-map-visuals{grid-template-columns:1fr}.destination-photo{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);align-items:center}.destination-photo img{height:190px;min-height:190px}.trip-map-column #trip-map{height:390px}}
+@media(max-width:480px){.trip-map-visuals{padding:0 8px 10px;gap:9px}.destination-photo{grid-template-columns:1fr}.destination-photo img{height:180px;min-height:180px}.trip-map-column #trip-map{height:340px}}
 .trip-place .place-distance{display:block;color:var(--green);font-size:10px;font-weight:700;margin-top:5px}
 .weather-stack{display:grid;gap:10px;padding:12px}
 .trip-weather{padding:16px;background:#f1f5ef;border-top:1px solid var(--line)}
@@ -273,17 +278,25 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
   <div class="overview-card"><div class="overview-label">Return split</div><div class="overview-value">Jaipur</div><div class="overview-sub">You to Gurgaon · family to Chandigarh</div></div>
 </div>
 <div class="card map-card trip-dashboard">
-  <div class="map-caption"><div class="tag">Interactive trip dashboard</div><h3 style="margin:4px 0">Explore every stop on your journey</h3><p class="small">Choose a date to see that day's places, road route, driving distances, estimated times and destination weather. Select any place to focus the map.</p></div>
+  <div class="map-caption"><div class="tag">Interactive trip dashboard</div><h3 style="margin:4px 0">Explore every stop on your journey</h3><p class="small">Choose a date to see that day's places, road route, driving distances, estimated times and destination weather. The map and destination photo update when you choose a date.</p></div>
   <div class="trip-day-picker" id="trip-day-picker" aria-label="Choose trip date"></div>
   <div class="trip-dashboard-layout">
     <div class="trip-place-panel">
       <div class="trip-panel-heading"><b id="trip-day-title">29 December · Dwarka</b><span class="small" id="trip-day-subtitle">Day 2 · Tuesday</span></div>
-      <p class="small" style="padding:10px 16px 0;margin:0">🌡️ Daily temperature range is shown beside each stop. Select a place to view its photos and map location.</p>
+      <p class="small" style="padding:10px 16px 0;margin:0">🌡️ Daily temperature range is shown beside each stop.</p>
       <div id="trip-place-list" class="trip-place-list"></div>
     </div>
     <div class="trip-map-panel">
-      <div id="trip-map" role="application" aria-label="Interactive Gujarat trip map"></div>
-      <div class="map-legend"><span>🏨 Hotel / overnight stop</span><span>🛕 Temple / attraction</span><span>🚉 Train station</span><span>🏖️ Beach / coast</span></div>
+      <div class="trip-map-visuals">
+        <div class="trip-map-column">
+          <div id="trip-map" role="application" aria-label="Interactive Gujarat trip map"></div>
+          <div class="map-legend"><span>🏨 Hotel / overnight stop</span><span>🛕 Temple / attraction</span><span>🚉 Train station</span><span>🏖️ Beach / coast</span></div>
+        </div>
+        <aside class="destination-photo" aria-live="polite">
+          <img id="trip-destination-photo" src="https://assets.simplotel.com/simplotel/image/upload/w_1600%2Cdpr_1%2Cf_auto%2Cfl_progressive%2Cc_limit/dwarkadhish-lords-eco-inn/DWARKADHISH_TEMPLE_b9c0695c" alt="Dwarkadhish Temple in Dwarka" loading="lazy">
+          <div class="destination-photo-caption"><span class="tag">Destination highlight</span><b id="trip-photo-title">Dwarka · Dwarkadhish Temple</b><small id="trip-photo-description">A glimpse of the destination on this day's route.</small></div>
+        </aside>
+      </div>
     </div>
   </div>
   <div class="trip-route-summary">
@@ -291,13 +304,6 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
     <div id="trip-route-legs" class="trip-route-legs"></div>
     <p class="small trip-disclaimer">Driving distances and times are calculated from OpenStreetMap road routing when available. They are estimates, not live traffic predictions; allow extra time for stops, parking, meals and road conditions. Ferry transfers are shown separately and are not treated as road legs.</p>
   </div>
-</div>
-<div class="place-gallery-backdrop" id="place-gallery" role="dialog" aria-modal="true" aria-labelledby="place-gallery-title">
- <div class="place-gallery-dialog">
-  <div class="place-gallery-head"><div><div class="tag">Explore this place</div><h3 id="place-gallery-title">Place photos</h3></div><button type="button" class="place-gallery-close" id="place-gallery-close" aria-label="Close photos">×</button></div>
-  <p class="place-gallery-status" id="place-gallery-status">Loading photos…</p><div class="place-gallery-grid" id="place-gallery-grid"></div>
-  <p class="small">Photos are retrieved from Wikimedia Commons. Open an image to see its source and attribution.</p>
- </div>
 </div>
 <div class="feature-grid">
 <div class="feature" style="background-image:url('https://assets.simplotel.com/simplotel/image/upload/w_1600%2Cdpr_1%2Cf_auto%2Cfl_progressive%2Cc_limit/dwarkadhish-lords-eco-inn/DWARKADHISH_TEMPLE_b9c0695c')"><div><b>Dwarka</b><span>Faith, sea breeze & ancient stories</span></div></div>
@@ -435,11 +441,23 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
  // Keep the full Gujarat journey in view on initial load without excessive zoom-out.
  if(allCoords.length)map.fitBounds(L.latLngBounds(allCoords).pad(.12),{maxZoom:8});
  const picker=document.getElementById('trip-day-picker'), list=document.getElementById('trip-place-list'), title=document.getElementById('trip-day-title'), subtitle=document.getElementById('trip-day-subtitle'), legsEl=document.getElementById('trip-route-legs'), status=document.getElementById('trip-route-status');
- const gallery=document.getElementById('place-gallery'),galleryTitle=document.getElementById('place-gallery-title'),galleryStatus=document.getElementById('place-gallery-status'),galleryGrid=document.getElementById('place-gallery-grid');
- const temperatureCache=new Map(),photoCache=new Map();
+ const destinationPhoto=document.getElementById('trip-destination-photo'),photoTitle=document.getElementById('trip-photo-title'),photoDescription=document.getElementById('trip-photo-description');
+ const temperatureCache=new Map();
  let routeLayer=null, activeDay=1;
  days.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.label;b.addEventListener('click',()=>selectDay(i));picker.appendChild(b)});
- function focusPlace(id){const p=places[id];if(!p)return;map.setView(p.coords,13);markers[id].openPopup();list.querySelectorAll('.trip-place').forEach(n=>n.classList.toggle('selected',n.dataset.id===id));}
+ function updateDestinationPhoto(day){
+  const photos={
+   '2026-12-29':{url:'https://assets.simplotel.com/simplotel/image/upload/w_1600%2Cdpr_1%2Cf_auto%2Cfl_progressive%2Cc_limit/dwarkadhish-lords-eco-inn/DWARKADHISH_TEMPLE_b9c0695c',alt:'Dwarkadhish Temple in Dwarka',title:'Dwarka · Dwarkadhish Temple',description:'Temple visit and the historic coastal town.'},
+   '2026-12-30':{url:'https://assets.simplotel.com/simplotel/image/upload/w_1600%2Cdpr_1%2Cf_auto%2Cfl_progressive%2Cc_limit/dwarkadhish-lords-eco-inn/DWARKADHISH_TEMPLE_b9c0695c',alt:'Dwarkadhish Temple in Dwarka',title:'Dwarka · Temple and coastline',description:'A destination highlight for your Dwarka and beach day.'},
+   '2026-12-31':{url:'https://static.wixstatic.com/media/d37a82_54e4d42fc67b4ecfb48d4f9813753ba6~mv2.jpg/v1/fill/w_980%2Ch_704%2Cal_c%2Cq_85%2Cusm_0.66_1.00_0.01%2Cenc_auto/d37a82_54e4d42fc67b4ecfb48d4f9813753ba6~mv2.jpg',alt:'Somnath Temple',title:'Somnath · Jyotirlinga Temple',description:'The seaside temple and evening darshan.'},
+   '2027-01-01':{url:'https://media.assettype.com/outlooktraveller/2024-09-04/4kzh5xcz/Daman%20%26%20Diu.jpg?auto=format%2Ccompress&dpr=1.0&fit=max&format=webp&w=1200',alt:'Diu coastal landscape',title:'Diu · Coastal heritage',description:'Explore the fort, old town and beaches.'},
+   '2027-01-02':{url:'https://media.assettype.com/outlooktraveller/2024-09-04/4kzh5xcz/Daman%20%26%20Diu.jpg?auto=format%2Ccompress&dpr=1.0&fit=max&format=webp&w=1200',alt:'Diu coastal landscape',title:'Saurashtra · Coastal journey',description:'A final coastal stop before the Porbandar train.'}
+  };
+  const photo=photos[day.date]||photos['2026-12-29'];
+  destinationPhoto.src=photo.url;destinationPhoto.alt=photo.alt;
+  photoTitle.textContent=photo.title;photoDescription.textContent=photo.description;
+  destinationPhoto.onerror=()=>{destinationPhoto.onerror=null;destinationPhoto.src='https://images.unsplash.com/photo-1599661046827-dacff0c0f09a?auto=format&fit=crop&w=1000&q=80';};
+ }
  async function loadPlaceTemperature(id,date,badge){
   const p=places[id],key=id+'|'+date;badge.textContent='🌡️ Loading';
   if(temperatureCache.has(key)){badge.textContent='🌡️ '+temperatureCache.get(key);badge.classList.remove('pending');return}
@@ -451,37 +469,14 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
    temperatureCache.set(key,value);badge.textContent='🌡️ '+value;badge.classList.remove('pending');
   }catch(error){badge.textContent='🌡️ Forecast nearer date';badge.title='Daily forecast is not available yet for '+date}
  }
- async function openPlaceGallery(id){
-  const p=places[id];if(!p)return;galleryTitle.textContent=p.name;galleryStatus.textContent='Searching Wikimedia Commons for photos…';galleryGrid.replaceChildren();gallery.classList.add('open');document.body.style.overflow='hidden';
-  if(photoCache.has(id)){renderPlacePhotos(photoCache.get(id));return}
-  try{
-   const query=encodeURIComponent(p.name+' Gujarat India');
-   const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+query+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1000&format=json&origin=*';
-   const response=await fetch(url);if(!response.ok)throw new Error('Photo search unavailable');
-   const data=await response.json(),pages=Object.values(data.query?.pages||{}).filter(page=>page.imageinfo?.[0]?.thumburl);
-   const photos=pages.map(page=>({url:page.imageinfo[0].thumburl,source:page.imageinfo[0].descriptionurl||'https://commons.wikimedia.org'}));
-   photoCache.set(id,photos);renderPlacePhotos(photos);
-  }catch(error){galleryStatus.textContent='Could not load photos right now. Please try again later.'}
- }
- function renderPlacePhotos(photos){
-  galleryGrid.replaceChildren();if(!photos.length){galleryStatus.textContent='No matching Commons photos were found for this stop.';return}
-  galleryStatus.textContent=photos.length+' photo(s) found · select a photo to view its source.';
-  photos.forEach(photo=>{const link=document.createElement('a');link.href=photo.source;link.target='_blank';link.rel='noopener noreferrer';link.title='View photo source';const img=document.createElement('img');img.src=photo.url;img.alt=galleryTitle.textContent;img.loading='lazy';link.appendChild(img);galleryGrid.appendChild(link)});
- }
- function closePlaceGallery(){gallery.classList.remove('open');document.body.style.overflow=''}
- document.getElementById('place-gallery-close').addEventListener('click',closePlaceGallery);
- gallery.addEventListener('click',event=>{if(event.target===gallery)closePlaceGallery()});
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&gallery.classList.contains('open'))closePlaceGallery()});
  function addPlaceRow(id){
-  const p=places[id],row=document.createElement('div');row.className='trip-place';row.dataset.id=id;row.setAttribute('role','button');row.tabIndex=0;row.setAttribute('aria-label','View '+p.name+' photos and map location');
+  const p=places[id],row=document.createElement('div');row.className='trip-place';row.dataset.id=id;
   const icon=document.createElement('span');icon.className='place-icon';icon.textContent=p.icon;
   const info=document.createElement('span'),name=document.createElement('b');name.textContent=p.name;const detail=document.createElement('small');detail.textContent=p.type+' · '+p.detail;info.append(name,detail);
   const temp=document.createElement('span');temp.className='place-temp pending';info.append(temp);
   const distance=document.createElement('small');distance.className='place-distance';distance.dataset.distanceFor=id;distance.textContent='';info.append(distance);
   const time=document.createElement('span');time.className='place-time';time.textContent=(days[activeDay].times||{})[id]||'Flexible';
-  row.append(icon,info,time);row.addEventListener('click',()=>{focusPlace(id);openPlaceGallery(id)});
-  row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();focusPlace(id);openPlaceGallery(id)}});
-  list.appendChild(row);loadPlaceTemperature(id,days[activeDay].date,temp);
+  row.append(icon,info,time);list.appendChild(row);loadPlaceTemperature(id,days[activeDay].date,temp);
  }
  async function loadRoadRoute(d){
   legsEl.innerHTML='';status.textContent='Calculating road distance & time…';
@@ -513,7 +508,7 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
  }
  function formatDuration(seconds){const mins=Math.round(seconds/60);const h=Math.floor(mins/60),m=mins%60;return h?(h+' h '+(m?m+' min':'')):m+' min'}
  function selectDay(i){
-  activeDay=i;const d=days[i];picker.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active',i===j));
+  activeDay=i;const d=days[i];picker.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active',i===j));updateDestinationPhoto(d);
   title.textContent=d.label+' · '+d.title;subtitle.textContent='Day '+(i+1)+' · '+d.weekday;
   list.innerHTML='';
   if(!d.places.length){const p=document.createElement('p');p.className='small';p.style.padding='15px';p.textContent=i===0?'Train departure from Delhi Sarai Rohilla at 8:10 AM; scheduled Jamnagar arrival next morning.':'Return trains depart from Jaipur; see the train cards above.';list.appendChild(p)}
