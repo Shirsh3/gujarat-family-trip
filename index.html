@@ -84,6 +84,14 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
 .trip-place b{display:block;font-size:13px}
 .trip-place small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
 .trip-place .place-time{margin-left:auto;white-space:nowrap;color:var(--green);font-size:11px;font-weight:700}
+.trip-place .place-temp{display:inline-flex;margin-top:6px;padding:3px 7px;border-radius:99px;background:#eaf2f8;color:#24516a;font-size:10px;font-weight:700;white-space:nowrap}
+.trip-place .place-temp.pending{background:#f4f1e8;color:var(--muted);font-weight:500}
+.place-gallery-backdrop{display:none;position:fixed;inset:0;z-index:2000;background:#071b18c9;padding:22px;align-items:center;justify-content:center}
+.place-gallery-backdrop.open{display:flex}.place-gallery-dialog{width:min(900px,100%);max-height:88vh;overflow:auto;background:var(--paper);border-radius:18px;padding:20px;box-shadow:0 24px 80px #0006}
+.place-gallery-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}.place-gallery-head h3{margin:0;font:24px 'Playfair Display',serif}
+.place-gallery-close{border:0;background:var(--mint);color:var(--green);border-radius:9px;padding:8px 12px;font:700 18px 'DM Sans';cursor:pointer}
+.place-gallery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.place-gallery-grid a{display:block;overflow:hidden;border-radius:12px;background:#eee;min-height:140px}.place-gallery-grid img{display:block;width:100%;height:220px;object-fit:cover}
+.place-gallery-status{color:var(--muted);font-size:13px}@media(max-width:560px){.place-gallery-backdrop{padding:8px}.place-gallery-dialog{padding:15px}.place-gallery-grid{grid-template-columns:1fr}.place-gallery-grid img{height:210px}}
 .trip-place .place-distance{display:block;color:var(--green);font-size:10px;font-weight:700;margin-top:5px}
 .weather-stack{display:grid;gap:10px;padding:12px}
 .trip-weather{padding:16px;background:#f1f5ef;border-top:1px solid var(--line)}
@@ -270,10 +278,7 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
   <div class="trip-dashboard-layout">
     <div class="trip-place-panel">
       <div class="trip-panel-heading"><b id="trip-day-title">29 December · Dwarka</b><span class="small" id="trip-day-subtitle">Day 2 · Tuesday</span></div>
-      <div class="weather-stack">
-        <div class="trip-weather forecast-weather" id="trip-weather"><div class="tag">Hourly temperature · selected day</div><b>Loading temperature by time…</b><p class="small">See the expected temperature hour by hour for the selected destination.</p></div>
-        <div class="trip-weather current-weather" id="current-weather"><div class="tag">Current weather · selected destination</div><b>Loading current conditions…</b><p class="small">Live conditions update when you select a day.</p></div>
-      </div>
+      <p class="small" style="padding:10px 16px 0;margin:0">🌡️ Daily temperature range is shown beside each stop. Select a place to view its photos and map location.</p>
       <div id="trip-place-list" class="trip-place-list"></div>
     </div>
     <div class="trip-map-panel">
@@ -286,6 +291,13 @@ footer{background:var(--deep);color:#d8e3dc;text-align:center;padding:28px 20px;
     <div id="trip-route-legs" class="trip-route-legs"></div>
     <p class="small trip-disclaimer">Driving distances and times are calculated from OpenStreetMap road routing when available. They are estimates, not live traffic predictions; allow extra time for stops, parking, meals and road conditions. Ferry transfers are shown separately and are not treated as road legs.</p>
   </div>
+</div>
+<div class="place-gallery-backdrop" id="place-gallery" role="dialog" aria-modal="true" aria-labelledby="place-gallery-title">
+ <div class="place-gallery-dialog">
+  <div class="place-gallery-head"><div><div class="tag">Explore this place</div><h3 id="place-gallery-title">Place photos</h3></div><button type="button" class="place-gallery-close" id="place-gallery-close" aria-label="Close photos">×</button></div>
+  <p class="place-gallery-status" id="place-gallery-status">Loading photos…</p><div class="place-gallery-grid" id="place-gallery-grid"></div>
+  <p class="small">Photos are retrieved from Wikimedia Commons. Open an image to see its source and attribution.</p>
+ </div>
 </div>
 <div class="feature-grid">
 <div class="feature" style="background-image:url('https://assets.simplotel.com/simplotel/image/upload/w_1600%2Cdpr_1%2Cf_auto%2Cfl_progressive%2Cc_limit/dwarkadhish-lords-eco-inn/DWARKADHISH_TEMPLE_b9c0695c')"><div><b>Dwarka</b><span>Faith, sea breeze & ancient stories</span></div></div>
@@ -422,17 +434,54 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
  const allCoords=Object.values(places).map(p=>p.coords).filter(c=>Array.isArray(c)&&c.length===2&&c.every(Number.isFinite));
  // Keep the full Gujarat journey in view on initial load without excessive zoom-out.
  if(allCoords.length)map.fitBounds(L.latLngBounds(allCoords).pad(.12),{maxZoom:8});
- const picker=document.getElementById('trip-day-picker'), list=document.getElementById('trip-place-list'), title=document.getElementById('trip-day-title'), subtitle=document.getElementById('trip-day-subtitle'), legsEl=document.getElementById('trip-route-legs'), status=document.getElementById('trip-route-status'), weatherEl=document.getElementById('trip-weather');
+ const picker=document.getElementById('trip-day-picker'), list=document.getElementById('trip-place-list'), title=document.getElementById('trip-day-title'), subtitle=document.getElementById('trip-day-subtitle'), legsEl=document.getElementById('trip-route-legs'), status=document.getElementById('trip-route-status');
+ const gallery=document.getElementById('place-gallery'),galleryTitle=document.getElementById('place-gallery-title'),galleryStatus=document.getElementById('place-gallery-status'),galleryGrid=document.getElementById('place-gallery-grid');
+ const temperatureCache=new Map(),photoCache=new Map();
  let routeLayer=null, activeDay=1;
  days.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.label;b.addEventListener('click',()=>selectDay(i));picker.appendChild(b)});
  function focusPlace(id){const p=places[id];if(!p)return;map.setView(p.coords,13);markers[id].openPopup();list.querySelectorAll('.trip-place').forEach(n=>n.classList.toggle('selected',n.dataset.id===id));}
+ async function loadPlaceTemperature(id,date,badge){
+  const p=places[id],key=id+'|'+date;badge.textContent='🌡️ Loading';
+  if(temperatureCache.has(key)){badge.textContent='🌡️ '+temperatureCache.get(key);badge.classList.remove('pending');return}
+  try{
+   const url='https://api.open-meteo.com/v1/forecast?latitude='+p.coords[0]+'&longitude='+p.coords[1]+'&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FKolkata&forecast_days=16';
+   const response=await fetch(url);if(!response.ok)throw new Error('Forecast unavailable');
+   const data=await response.json(),index=data.daily?.time?.indexOf(date);if(index===undefined||index<0)throw new Error('Not published');
+   const value=Math.round(data.daily.temperature_2m_min[index])+'°–'+Math.round(data.daily.temperature_2m_max[index])+'°C';
+   temperatureCache.set(key,value);badge.textContent='🌡️ '+value;badge.classList.remove('pending');
+  }catch(error){badge.textContent='🌡️ Forecast nearer date';badge.title='Daily forecast is not available yet for '+date}
+ }
+ async function openPlaceGallery(id){
+  const p=places[id];if(!p)return;galleryTitle.textContent=p.name;galleryStatus.textContent='Searching Wikimedia Commons for photos…';galleryGrid.replaceChildren();gallery.classList.add('open');document.body.style.overflow='hidden';
+  if(photoCache.has(id)){renderPlacePhotos(photoCache.get(id));return}
+  try{
+   const query=encodeURIComponent(p.name+' Gujarat India');
+   const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+query+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1000&format=json&origin=*';
+   const response=await fetch(url);if(!response.ok)throw new Error('Photo search unavailable');
+   const data=await response.json(),pages=Object.values(data.query?.pages||{}).filter(page=>page.imageinfo?.[0]?.thumburl);
+   const photos=pages.map(page=>({url:page.imageinfo[0].thumburl,source:page.imageinfo[0].descriptionurl||'https://commons.wikimedia.org'}));
+   photoCache.set(id,photos);renderPlacePhotos(photos);
+  }catch(error){galleryStatus.textContent='Could not load photos right now. Please try again later.'}
+ }
+ function renderPlacePhotos(photos){
+  galleryGrid.replaceChildren();if(!photos.length){galleryStatus.textContent='No matching Commons photos were found for this stop.';return}
+  galleryStatus.textContent=photos.length+' photo(s) found · select a photo to view its source.';
+  photos.forEach(photo=>{const link=document.createElement('a');link.href=photo.source;link.target='_blank';link.rel='noopener noreferrer';link.title='View photo source';const img=document.createElement('img');img.src=photo.url;img.alt=galleryTitle.textContent;img.loading='lazy';link.appendChild(img);galleryGrid.appendChild(link)});
+ }
+ function closePlaceGallery(){gallery.classList.remove('open');document.body.style.overflow=''}
+ document.getElementById('place-gallery-close').addEventListener('click',closePlaceGallery);
+ gallery.addEventListener('click',event=>{if(event.target===gallery)closePlaceGallery()});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&gallery.classList.contains('open'))closePlaceGallery()});
  function addPlaceRow(id){
-  const p=places[id], row=document.createElement('div');row.className='trip-place';row.dataset.id=id;
+  const p=places[id],row=document.createElement('div');row.className='trip-place';row.dataset.id=id;row.setAttribute('role','button');row.tabIndex=0;row.setAttribute('aria-label','View '+p.name+' photos and map location');
   const icon=document.createElement('span');icon.className='place-icon';icon.textContent=p.icon;
-  const info=document.createElement('span');const name=document.createElement('b');name.textContent=p.name;const detail=document.createElement('small');detail.textContent=p.type+' · '+p.detail;info.append(name,detail);
-  const time=document.createElement('span');time.className='place-time';time.textContent=(days[activeDay].times||{})[id]||'Flexible';
+  const info=document.createElement('span'),name=document.createElement('b');name.textContent=p.name;const detail=document.createElement('small');detail.textContent=p.type+' · '+p.detail;info.append(name,detail);
+  const temp=document.createElement('span');temp.className='place-temp pending';info.append(temp);
   const distance=document.createElement('small');distance.className='place-distance';distance.dataset.distanceFor=id;distance.textContent='';info.append(distance);
-  row.append(icon,info,time);row.addEventListener('click',()=>focusPlace(id));list.appendChild(row);
+  const time=document.createElement('span');time.className='place-time';time.textContent=(days[activeDay].times||{})[id]||'Flexible';
+  row.append(icon,info,time);row.addEventListener('click',()=>{focusPlace(id);openPlaceGallery(id)});
+  row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();focusPlace(id);openPlaceGallery(id)}});
+  list.appendChild(row);loadPlaceTemperature(id,days[activeDay].date,temp);
  }
  async function loadRoadRoute(d){
   legsEl.innerHTML='';status.textContent='Calculating road distance & time…';
@@ -530,7 +579,7 @@ document.querySelectorAll('.hero,.feature,.stay-image').forEach(el=>{
   if(d.ferryNote){const note=document.createElement('p');note.className='small';note.style.padding='0 15px';note.textContent=d.ferryNote;list.appendChild(note)}
   if(d.places.length){const bounds=L.latLngBounds(d.places.map(id=>places[id].coords));map.fitBounds(bounds.pad(.12),{maxZoom:9});}
   if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}
-  loadRoadRoute(d);loadCurrentWeather(d);loadWeather(d);
+  loadRoadRoute(d);
  }
  selectDay(activeDay);
  document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{if(btn.dataset.tab==='plan')setTimeout(()=>map.invalidateSize(),250)}));
